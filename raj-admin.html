@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta name="theme-color" content="#0284c7">
+    <title>Raj Master Control OS — A-to-Z Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --sky-bg-1: #e0f2fe;
+            --sky-bg-2: #bae6fd;
+            --sky-bg-3: #f0f9ff;
+            --primary: #0284c7;
+            --secondary: #2563eb;
+            --ink: #0f172a;
+        }
+        body {
+            background: linear-gradient(135deg, var(--sky-bg-1) 0%, var(--sky-bg-2) 48%, var(--sky-bg-3) 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            color: var(--ink);
+            margin: 0;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(14px);
+            border: 2px solid #ffffff;
+            box-shadow: 0 10px 26px rgba(2, 132, 199, 0.14);
+        }
+        .glass-soft {
+            background: rgba(255, 255, 255, 0.84);
+            border: 1.5px solid #e0f2fe;
+        }
+        .inp {
+            width: 100%;
+            background: #f8fafc;
+            border: 2px solid #bae6fd;
+            border-radius: 12px;
+            padding: 8px 11px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #0f172a;
+            outline: none;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .inp:focus {
+            border-color: #2563eb;
+            background: #ffffff;
+        }
+        .btn-p {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: #ffffff;
+            font-weight: 800;
+            border-radius: 12px;
+            border: 0;
+            cursor: pointer;
+            transition: filter 0.15s, transform 0.1s;
+        }
+        .btn-p:hover { filter: brightness(1.07); }
+        .btn-p:active { transform: scale(0.98); }
+        .btn-sec {
+            background: #e0f2fe;
+            color: #0369a1;
+            font-weight: 800;
+            border-radius: 12px;
+            border: 1.5px solid #bae6fd;
+            cursor: pointer;
+        }
+        .btn-sec:hover { background: #bae6fd; }
+        .btn-danger {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            color: #ffffff;
+            font-weight: 900;
+            border-radius: 12px;
+            border: 0;
+            cursor: pointer;
+        }
+        .nav-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 800;
+            text-align: left;
+            background: transparent;
+            border: 1.5px solid transparent;
+            color: #1e293b;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .nav-item:hover {
+            background: #e0f2fe;
+            border-color: #bae6fd;
+        }
+        .nav-item.active {
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: #ffffff;
+            border-color: #1d4ed8;
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+        }
+        .nav-item.emergency-nav {
+            background: #fef2f2;
+            color: #b91c1c;
+            border-color: #fecaca;
+        }
+        .nav-item.emergency-nav.active {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            color: #ffffff;
+            border-color: #7f1d1d;
+        }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+        .switch-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 9px 12px;
+            background: #f8fafc;
+            border: 1.5px solid #e0f2fe;
+            border-radius: 12px;
+        }
+        .subtab-btn {
+            padding: 7px 12px;
+            border-radius: 11px;
+            font-size: 11px;
+            font-weight: 900;
+            background: #f1f5f9;
+            color: #334155;
+            border: 1.5px solid #e2e8f0;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .subtab-btn.active {
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: #ffffff;
+            border-color: #1d4ed8;
+        }
+        .code-box {
+            background: #0f172a;
+            color: #a7f3d0;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 11px;
+            border-radius: 14px;
+            padding: 12px;
+            overflow: auto;
+            max-height: 360px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        /* Scrollbar polish */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #7dd3fc; border-radius: 99px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+
+        /* Mobile sidebar drawer */
+        @media (max-width: 1023px) {
+            #rajSidebar {
+                position: fixed;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                width: 280px;
+                z-index: 45;
+                transform: translateX(-105%);
+                transition: transform 0.2s ease;
+                border-radius: 0 24px 24px 0;
+            }
+            #rajSidebar.open {
+                transform: translateX(0);
+            }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- TOAST STACK -->
+    <div id="rajToastBox" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- MOBILE SIDEBAR BACKDROP -->
+    <div id="rajDrawerBackdrop" onclick="RajOS.toggleSidebar(false)" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden lg:hidden"></div>
+
+    <!-- =================================================================
+         LOCK SCREEN (MASTER KEY OR MULTI-ADMIN USERNAME/PASSWORD + MFA)
+         ================================================================= -->
+    <div id="rajLockScreen" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <div class="glass max-w-md w-full rounded-3xl p-6 sm:p-7 space-y-4">
+            <div class="text-center">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-700 text-white text-3xl font-black flex items-center justify-center mx-auto shadow-lg">⚡</div>
+                <span class="pill bg-sky-100 text-sky-900 mt-3">ZERO-HARDCODE • A-TO-Z MASTER OS</span>
+                <h1 class="text-2xl font-black mt-1.5 tracking-tight">RAJ MASTER CONTROL OS</h1>
+                <p class="text-xs font-bold text-slate-600 mt-0.5">Multi-Coaching • Dynamic Proxies • Termux Fleet • 4.5GB Cap</p>
+            </div>
+
+            <div class="space-y-2 text-left">
+                <label class="text-[11px] font-black text-slate-700 uppercase">Raj Core Backend URL (Render / Cloudflare Edge)</label>
+                <input id="loginApiBase" type="url" class="inp font-mono" placeholder="https://raj-core.onrender.com">
+            </div>
+
+            <!-- Auth Mode Switch -->
+            <div class="grid grid-cols-2 gap-1.5 bg-sky-50 p-1 rounded-2xl border border-sky-200">
+                <button id="authTabMaster" onclick="RajOS.switchAuthTab('master')" class="py-2 rounded-xl text-xs font-black bg-blue-600 text-white border-0 cursor-pointer">🔑 Master Key</button>
+                <button id="authTabMulti" onclick="RajOS.switchAuthTab('multi')" class="py-2 rounded-xl text-xs font-black text-slate-700 bg-transparent border-0 cursor-pointer">👤 Multi-Admin</button>
+            </div>
+
+            <!-- Master Key Form -->
+            <div id="authFormMaster" class="space-y-2.5 text-left">
+                <div>
+                    <label class="text-[11px] font-black text-slate-700 uppercase">Super Admin Master Key</label>
+                    <input id="loginMasterKey" type="password" class="inp mt-1" placeholder="Enter ADMIN_MASTER_KEY..." onkeydown="if(event.key==='Enter') RajOS.login()">
+                </div>
+            </div>
+
+            <!-- Multi-Admin Form -->
+            <div id="authFormMulti" class="hidden space-y-2.5 text-left">
+                <div>
+                    <label class="text-[11px] font-black text-slate-700 uppercase">Admin Username</label>
+                    <input id="loginUsername" type="text" class="inp mt-1" placeholder="e.g. raj_super">
+                </div>
+                <div>
+                    <label class="text-[11px] font-black text-slate-700 uppercase">Password</label>
+                    <input id="loginPassword" type="password" class="inp mt-1" placeholder="Enter password..." onkeydown="if(event.key==='Enter') RajOS.login()">
+                </div>
+            </div>
+
+            <!-- Optional 2FA/MFA Code -->
+            <div class="text-left">
+                <label class="text-[11px] font-black text-slate-600 uppercase">2FA / MFA Code (Only If Enabled)</label>
+                <input id="loginMfaCode" type="tel" maxlength="6" class="inp mt-1 font-mono" placeholder="Optional 6-digit TOTP">
+            </div>
+
+            <div id="loginErrorBox" class="hidden p-2.5 rounded-xl bg-rose-100 text-rose-800 text-xs font-extrabold"></div>
+
+            <button id="btnUnlockOs" onclick="RajOS.login()" class="btn-p w-full py-3 text-sm shadow-lg">🔓 Unlock Raj Master OS</button>
+
+            <div class="text-[10px] font-bold text-slate-500 text-center">
+                Connected backend health check runs automatically on unlock.
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================
+         MAIN MASTER CONTROL OS SHELL
+         ================================================================= -->
+    <div id="rajAppShell" class="hidden min-h-screen flex flex-col">
+
+        <!-- TOP STICKY COMMAND HEADER -->
+        <header class="sticky top-0 z-30 px-3 sm:px-4 pt-3 pb-2">
+            <div class="glass max-w-[1600px] mx-auto rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <button onclick="RajOS.toggleSidebar(true)" class="lg:hidden px-2.5 py-2 rounded-xl bg-sky-100 text-sky-900 font-black text-sm border border-sky-300 cursor-pointer">☰</button>
+                    <div onclick="RajOS.openModule('global_dashboard')" class="flex items-center gap-2.5 cursor-pointer min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 text-white font-black text-lg flex items-center justify-center shadow shrink-0">R</div>
+                        <div class="min-w-0">
+                            <div class="font-black text-sm sm:text-base leading-tight truncate">RAJ MASTER CONTROL OS</div>
+                            <div id="topStatusMeta" class="text-[10px] font-bold text-slate-600 truncate">Connecting...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- GLOBAL MASTER + SETTINGS SEARCH -->
+                <div class="flex-1 max-w-md min-w-[200px] hidden md:block">
+                    <div class="relative">
+                        <input id="globalSearchTrigger" type="text" readonly onclick="RajOS.openGlobalSearch()"
+                               placeholder="🔍 Global Search: Coachings, URLs, Proxies, Settings, Users... (Ctrl+K)"
+                               class="inp py-2 pl-3 pr-14 cursor-pointer bg-sky-50/80 hover:bg-white">
+                        <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-black px-1.5 py-0.5 rounded bg-sky-200 text-sky-900">Ctrl+K</span>
+                    </div>
+                </div>
+
+                <!-- LIVE PILLS & QUICK ACTIONS -->
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button onclick="RajOS.openGlobalSearch()" class="md:hidden btn-sec px-2.5 py-1.5 text-xs">🔍</button>
+                    <span id="topBwPill" onclick="RajOS.openModule('observability')" class="pill bg-emerald-100 text-emerald-800 cursor-pointer" title="Render 4.5GB Monthly Cap">📊 BW: --</span>
+                    <span id="topAdminPill" class="pill bg-indigo-100 text-indigo-800 hidden sm:inline-flex">👤 --</span>
+                    <button onclick="RajOS.flushAllCache()" class="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white font-black text-[11px] border-0 cursor-pointer" title="Flush RAM Cache & Reset Circuit Breakers">⚡ Cache</button>
+                    <button onclick="RajOS.refreshCurrent()" class="btn-p px-3 py-1.5 text-[11px]">🔄 Refresh</button>
+                    <button onclick="RajOS.openModule('emergency_center')" class="btn-danger px-2.5 py-1.5 text-[11px]" title="RED Emergency Control Center">🚨 SOS</button>
+                    <button onclick="RajOS.logout()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-white font-black text-[11px] border-0 cursor-pointer" title="Lock / Logout">🔒</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- BODY: DYNAMIC SIDEBAR + MAIN WORKSPACE -->
+        <div class="max-w-[1600px] w-full mx-auto px-3 sm:px-4 pb-8 flex-1 flex gap-4 items-start">
+
+            <!-- LEFT AUTO-DISCOVERY NAVIGATION SIDEBAR -->
+            <aside id="rajSidebar" class="glass w-64 shrink-0 rounded-2xl p-3 space-y-3 lg:sticky lg:top-[82px] max-h-[calc(100vh-96px)] overflow-y-auto">
+                <div class="flex items-center justify-between lg:hidden pb-2 border-b border-sky-200">
+                    <span class="font-black text-xs text-sky-900">NAVIGATION MODULES</span>
+                    <button onclick="RajOS.toggleSidebar(false)" class="text-rose-600 font-black text-base bg-transparent border-0 cursor-pointer">✕</button>
+                </div>
+
+                <!-- Sidebar Quick Filter -->
+                <div>
+                    <input id="sidebarModuleFilter" type="text" oninput="RajOS.filterSidebar(this.value)" placeholder="Filter modules..." class="inp py-1.5 text-[11px]">
+                </div>
+
+                <!-- Active Coaching Context Selector -->
+                <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-black uppercase text-sky-800">Active Coaching Scope</span>
+                        <button onclick="RajOS.openModule('coachings')" class="text-[10px] font-black text-blue-600 bg-transparent border-0 cursor-pointer">+ Add</button>
+                    </div>
+                    <select id="globalCoachingSelect" onchange="RajOS.setActiveCoaching(this.value)" class="inp py-1.5 text-[11px]">
+                        <option value="">🌐 All Coachings (Global)</option>
+                    </select>
+                </div>
+
+                <!-- Dynamically Populated Module Groups (Core + Any New Custom Modules!) -->
+                <nav id="rajSidebarNav" class="space-y-3"></nav>
+
+                <!-- Quick Add Dynamic Feature Module -->
+                <div class="pt-2 border-t border-sky-200">
+                    <button onclick="RajOS.openModule('custom_modules')" class="w-full py-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-600 text-white font-black text-[11px] border-0 cursor-pointer shadow-sm">
+                        🧩 + Add New Feature Module
+                    </button>
+                </div>
+            </aside>
+
+            <!-- RIGHT MAIN DYNAMIC WORKSPACE -->
+            <main class="flex-1 min-w-0 space-y-4">
+                <!-- Context Breadcrumb & Module Title Bar -->
+                <div id="workspaceHeaderBar" class="glass rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div id="wsBreadcrumb" class="text-[10px] font-black uppercase text-blue-600">Raj Master OS / Overview</div>
+                        <h2 id="wsTitle" class="text-lg sm:text-xl font-black truncate">📡 Global Live Health Dashboard</h2>
+                    </div>
+                    <div id="wsHeaderActions" class="flex items-center gap-2 flex-wrap"></div>
+                </div>
+
+                <!-- Active Module Content Container -->
+                <div id="rajWorkspace" class="space-y-4">
+                    <div class="glass rounded-2xl p-8 text-center text-xs font-bold text-slate-500">
+                        Loading Raj Master Control OS...
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- =================================================================
+         GLOBAL MASTER & SETTINGS SEARCH MODAL (CTRL+K)
+         ================================================================= -->
+    <div id="rajSearchModal" class="fixed inset-0 z-[70] hidden bg-slate-950/75 backdrop-blur-sm flex items-start justify-center p-4 pt-12">
+        <div class="glass max-w-2xl w-full rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 border-b border-sky-200 pb-2">
+                <h3 class="font-black text-base">🔍 Master Global &amp; Settings Search</h3>
+                <button onclick="RajOS.closeGlobalSearch()" class="text-rose-600 font-black text-lg bg-transparent border-0 cursor-pointer">✕</button>
+            </div>
+            <input id="globalSearchInput" type="text" oninput="RajOS.runGlobalSearch(this.value)"
+                   placeholder="Type anything: coaching name, custom URL, proxy, user, course, timeout, bandwidth, telegram..."
+                   class="inp py-3 text-sm">
+            <div id="globalSearchResults" class="max-h-[60vh] overflow-y-auto space-y-3 text-xs">
+                <div class="text-slate-500 font-bold py-6 text-center">Kam se kam 2 characters type karein — saari coachings, users, courses, proxies aur system settings ek saath search hongi.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================
+         UNIVERSAL DYNAMIC MODAL (FORMS, WORKBENCH, DIFF, 20-ACTION VIEW)
+         ================================================================= -->
+    <div id="rajUniversalModal" class="fixed inset-0 z-[75] hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div id="rajModalCard" class="glass max-w-2xl w-full rounded-3xl p-5 sm:p-6 max-h-[90vh] flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2 border-b border-sky-200 pb-2.5 shrink-0">
+                <h3 id="rajModalTitle" class="font-black text-base truncate">Modal</h3>
+                <button onclick="RajOS.closeModal()" class="text-rose-600 font-black text-lg bg-transparent border-0 cursor-pointer">✕</button>
+            </div>
+            <div id="rajModalBody" class="overflow-y-auto flex-1 space-y-3 text-xs pr-1"></div>
+            <div id="rajModalFooter" class="flex items-center justify-end gap-2 pt-2.5 border-t border-sky-200 shrink-0"></div>
+        </div>
+    </div>
+
+    <!-- =================================================================
+         DOUBLE-CONFIRMATION MODAL (FOR DESTRUCTIVE & RED EMERGENCY ACTIONS)
+         ================================================================= -->
+    <div id="rajConfirmModal" class="fixed inset-0 z-[85] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass max-w-sm w-full rounded-3xl p-6 text-center space-y-4 border-2 border-rose-300">
+            <div id="rajConfirmIcon" class="text-4xl">⚠️</div>
+            <h3 id="rajConfirmTitle" class="font-black text-lg">Confirm Action</h3>
+            <p id="rajConfirmMsg" class="text-xs font-bold text-slate-600 leading-relaxed"></p>
+            <input id="rajConfirmReason" type="text" class="inp text-xs" placeholder="Audit Reason (optional)...">
+            <div class="flex justify-center gap-2 pt-1">
+                <button id="rajConfirmCancel" class="btn-sec px-4 py-2 text-xs">Cancel</button>
+                <button id="rajConfirmOk" class="btn-danger px-5 py-2 text-xs">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODULAR OS ENGINE SCRIPTS (CLEAN SEPARATION, ZERO BLOAT) -->
+    <script src="assets/raj-core.js?v=101"></script>
+    <script src="assets/raj-dashboard.js?v=101"></script>
+    <script src="assets/raj-coaching.js?v=101"></script>
+    <script src="assets/raj-enterprise.js?v=101"></script>
+    <script src="assets/raj-ops.js?v=101"></script>
+</body>
+</html>
