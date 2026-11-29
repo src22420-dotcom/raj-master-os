@@ -1,0 +1,1046 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <!-- CRITICAL: Permanent YouTube Error 153 Fix -->
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta name="theme-color" content="#0284c7" id="metaThemeColor">
+    <meta name="description" content="Raj Universal Study Portal — HD Classes, Notes & TCS CBT Tests" id="metaDesc">
+    <title id="pageTitle">Raj Study Portal</title>
+    <link rel="icon" href="" id="pageFavicon">
+    <link rel="manifest" href="" id="pwaManifestLink">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+    <style>
+        :root {
+            --brand: #0284c7;
+            --brand-2: #2563eb;
+            --bg-1: #e0f2fe;
+            --bg-2: #bae6fd;
+            --bg-3: #f0f9ff;
+            --ink: #0f172a;
+            --card-bg: rgba(255, 255, 255, 0.94);
+            --card-border: #ffffff;
+        }
+        body.dark-mode {
+            --bg-1: #0b1220;
+            --bg-2: #0f172a;
+            --bg-3: #1e293b;
+            --ink: #f1f5f9;
+            --card-bg: rgba(15, 23, 42, 0.92);
+            --card-border: rgba(56, 189, 248, 0.25);
+        }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+            color: var(--ink);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .glass {
+            background: var(--card-bg);
+            backdrop-filter: blur(14px);
+            border: 2px solid var(--card-border);
+            box-shadow: 0 10px 26px rgba(2, 132, 199, 0.14);
+        }
+        .btn-brand {
+            background: linear-gradient(135deg, var(--brand), var(--brand-2));
+            color: #ffffff;
+            font-weight: 800;
+            border: 0;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: filter 0.15s, transform 0.1s;
+        }
+        .btn-brand:hover { filter: brightness(1.07); }
+        .btn-brand:active { transform: scale(0.98); }
+        .btn-soft {
+            background: rgba(2, 132, 199, 0.12);
+            color: var(--brand);
+            font-weight: 800;
+            border: 1.5px solid rgba(2, 132, 199, 0.28);
+            border-radius: 14px;
+            cursor: pointer;
+        }
+        body.dark-mode .btn-soft { color: #7dd3fc; background: rgba(56, 189, 248, 0.14); }
+        .inp {
+            width: 100%;
+            background: rgba(248, 250, 252, 0.95);
+            border: 2px solid #bae6fd;
+            border-radius: 14px;
+            padding: 10px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #0f172a;
+            outline: none;
+        }
+        .inp:focus { border-color: var(--brand-2); background: #ffffff; }
+        .tab-pill {
+            padding: 8px 14px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 900;
+            border: 1.5px solid rgba(2, 132, 199, 0.25);
+            background: rgba(255, 255, 255, 0.78);
+            color: #0369a1;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        body.dark-mode .tab-pill { background: rgba(30, 41, 59, 0.85); color: #bae6fd; }
+        .tab-pill.active {
+            background: linear-gradient(135deg, var(--brand), var(--brand-2));
+            color: #ffffff;
+            border-color: transparent;
+            box-shadow: 0 6px 16px rgba(2, 132, 199, 0.3);
+        }
+        .slide-in { animation: rajSlide 0.22s ease-out; }
+        @keyframes rajSlide {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* =============================================================
+           100% BORDERLESS HD VIDEO PLAYER & EDGE-TO-EDGE PDF VIEWER
+           ============================================================= */
+        .raj-borderless-stage {
+            position: fixed;
+            inset: 0;
+            z-index: 90;
+            background: #000000;
+            margin: 0;
+            padding: 0;
+            border: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .raj-player-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            background: rgba(0, 0, 0, 0.04); /* 96% transparent! */
+            transition: opacity 0.25s ease;
+        }
+        .raj-player-overlay.ui-hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .raj-slim-bar {
+            background: linear-gradient(to bottom, rgba(0, 0, 0, 0.48), rgba(0, 0, 0, 0));
+            padding: 10px 14px;
+        }
+        .raj-slim-bottom {
+            background: linear-gradient(to top, rgba(0, 0, 0, 0.52), rgba(0, 0, 0, 0));
+            padding: 10px 14px 12px;
+        }
+        .raj-ctrl-btn {
+            background: rgba(0, 0, 0, 0.22);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+        }
+        .raj-ctrl-btn:hover { background: rgba(2, 132, 199, 0.65); }
+    </style>
+    <style id="dynamicCustomCss"></style>
+</head>
+<body class="antialiased">
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div id="portalToastBox" class="fixed top-4 right-4 z-[120] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- OFFLINE NETWORK BANNER -->
+    <div id="offlineBanner" class="hidden fixed top-0 inset-x-0 z-[115] bg-amber-600 text-white text-center py-2 px-4 text-xs font-black shadow-lg">
+        📡 Internet Disconnected — Cached UI aur saved notes offline mode mein available hain.
+    </div>
+
+    <!-- =================================================================
+         INITIAL LOADING / GUARD / PIN / MAINTENANCE / SETUP SCREEN
+         ================================================================= -->
+    <div id="portalGateScreen" class="min-h-screen flex items-center justify-center p-4">
+        <div id="portalGateCard" class="glass max-w-md w-full rounded-3xl p-7 text-center space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-700 text-white text-3xl font-black flex items-center justify-center mx-auto shadow-lg animate-pulse">⚡</div>
+            <h1 class="text-xl font-black">Loading Study Portal...</h1>
+            <p class="text-xs font-bold opacity-70">Connecting to Raj Master Edge Network</p>
+        </div>
+    </div>
+
+    <!-- =================================================================
+         MAIN UNIVERSAL STUDENT PORTAL SHELL
+         ================================================================= -->
+    <div id="portalMainShell" class="hidden min-h-screen flex flex-col pb-20 sm:pb-8">
+
+        <!-- LIVE FLASH NOTICE BAR (ADMIN CONFIGURED) -->
+        <div id="portalNoticeBar" class="hidden px-4 py-2 text-center text-xs font-black text-white bg-gradient-to-r from-sky-600 to-blue-700 shadow"></div>
+
+        <!-- STICKY GLASS HEADER -->
+        <header class="sticky top-0 z-30 px-3 sm:px-4 pt-3 pb-2">
+            <div class="glass max-w-6xl mx-auto rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                <div onclick="RajPortal.goHome()" class="flex items-center gap-2.5 cursor-pointer min-w-0">
+                    <img id="hdrLogo" src="https://placehold.co/48x48/0284c7/ffffff?text=R" class="w-10 h-10 rounded-xl object-cover border border-sky-200 shrink-0" alt="Logo">
+                    <div class="min-w-0">
+                        <div id="hdrTitle" class="font-black text-sm sm:text-base leading-tight truncate">Raj Study Portal</div>
+                        <div id="hdrSub" class="text-[10px] font-bold opacity-70 truncate">HD Classes • Notes • CBT Tests</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <button id="btnThemeToggle" onclick="RajPortal.toggleTheme()" class="btn-soft px-2.5 py-1.5 text-xs" title="Light/Dark Mode">🌓</button>
+                    <button onclick="RajPortal.openFeedbackModal()" class="btn-soft px-2.5 py-1.5 text-xs" title="Feedback / Report">💬</button>
+                    <button id="btnUserAuth" onclick="RajPortal.openAuthModal()" class="btn-brand px-3.5 py-1.5 text-xs">👤 Login</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- NAVIGATION PILLS & SEARCH -->
+        <div class="max-w-6xl w-full mx-auto px-3 sm:px-4 pt-1 pb-3 space-y-2.5">
+            <div class="flex gap-2 overflow-x-auto pb-1">
+                <button id="tabBtnCourses" onclick="RajPortal.switchMainTab('courses')" class="tab-pill active">📚 Courses &amp; Batches</button>
+                <button id="tabBtnTests" onclick="RajPortal.switchMainTab('tests')" class="tab-pill">📝 TCS Mock Tests</button>
+                <button id="tabBtnVault" onclick="RajPortal.switchMainTab('vault')" class="tab-pill">⭐ My Study Vault</button>
+                <button id="tabBtnNotices" onclick="RajPortal.switchMainTab('notices')" class="tab-pill">🔔 Announcements &amp; FAQs</button>
+            </div>
+
+            <div id="portalSearchWrap" class="flex gap-2">
+                <input id="portalSearchInp" type="search" oninput="RajPortal.handleSearch(this.value)"
+                       placeholder="🔍 Search batches, subjects, topics or lectures..." class="inp py-2.5 text-xs">
+            </div>
+        </div>
+
+        <!-- DYNAMIC CONTENT STAGE (CARD SLIDE NAVIGATION) -->
+        <main id="portalContentStage" class="max-w-6xl w-full mx-auto px-3 sm:px-4 flex-1 space-y-4 slide-in"></main>
+
+        <!-- CLEAN FOOTER (LEGAL / POLICIES FROM ADMIN PANEL) -->
+        <footer class="max-w-6xl w-full mx-auto px-4 pt-8 pb-4 text-center text-[11px] font-bold opacity-70 space-x-3">
+            <button onclick="RajPortal.showLegal('privacy')" class="bg-transparent border-0 text-inherit underline cursor-pointer font-bold">Privacy Policy</button>
+            <button onclick="RajPortal.showLegal('terms')" class="bg-transparent border-0 text-inherit underline cursor-pointer font-bold">Terms</button>
+            <button onclick="RajPortal.showLegal('refund')" class="bg-transparent border-0 text-inherit underline cursor-pointer font-bold">Refund Policy</button>
+        </footer>
+    </div>
+
+    <!-- =================================================================
+         100% BORDERLESS HD VIDEO PLAYER STAGE (DRIVEN BY portal-player.js)
+         ZERO OUTER BORDER, ZERO CARD, 96% TRANSPARENT AUTO-HIDE OVERLAY
+         ================================================================= -->
+    <div id="rajBorderlessPlayerModal" class="raj-borderless-stage hidden">
+        <!-- Video Render Target (YouTube IFrame OR HTML5 HLS Video) -->
+        <div id="rajPlayerSurface" class="w-full h-full relative bg-black flex items-center justify-center">
+            <div id="rajYtHost" class="w-full h-full hidden"></div>
+            <video id="rajHlsVideo" class="w-full h-full object-contain hidden" playsinline webkit-playsinline></video>
+            <!-- Shield to prevent raw YT clicks/link leaks while passing tap-to-toggle -->
+            <div id="rajPlayerTapShield" onclick="RajPlayer.toggleOverlay()" ondblclick="RajPlayer.toggleFullscreen()" class="absolute inset-0 z-10 cursor-pointer"></div>
+            <!-- Loader Spinner -->
+            <div id="rajPlayerSpinner" class="hidden absolute z-15 pointer-events-none flex flex-col items-center gap-2 text-white">
+                <div class="w-10 h-10 border-4 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+                <span class="text-xs font-black tracking-wide">Loading HD Stream...</span>
+            </div>
+        </div>
+
+        <!-- 96% Transparent Auto-Hide Controls Overlay -->
+        <div id="rajPlayerOverlay" class="raj-player-overlay" onclick="RajPlayer.pokeOverlay(event)">
+            <!-- Top Slim Bar -->
+            <div class="raj-slim-bar flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button onclick="RajPlayer.close()" class="raj-ctrl-btn">← Back</button>
+                    <div id="rajPlayerTitle" class="text-white font-black text-xs sm:text-sm truncate drop-shadow">Class Title</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="rajBtnPdf1" onclick="RajPlayer.openAttachedPdf(1)" class="raj-ctrl-btn hidden">📄 PDF 1</button>
+                    <button id="rajBtnPdf2" onclick="RajPlayer.openAttachedPdf(2)" class="raj-ctrl-btn hidden">📄 PDF 2</button>
+                    <button onclick="RajPlayer.toggleQualityMenu(event)" id="rajBtnQuality" class="raj-ctrl-btn">HD</button>
+                    <button onclick="RajPlayer.cycleSpeed(event)" id="rajBtnSpeed" class="raj-ctrl-btn">1x</button>
+                    <button onclick="RajPlayer.toggleFullscreen(event)" class="raj-ctrl-btn">⛶</button>
+                </div>
+            </div>
+
+            <!-- Floating Quality Menu -->
+            <div id="rajQualityMenu" class="hidden absolute top-12 right-4 z-30 bg-slate-950/90 border border-white/20 rounded-2xl p-2 flex flex-col gap-1 min-w-[110px]"></div>
+
+            <!-- Center Transparent Transport Buttons -->
+            <div class="flex items-center justify-center gap-6 pointer-events-none">
+                <button onclick="RajPlayer.seekBy(-10, event)" class="raj-ctrl-btn pointer-events-auto px-3.5 py-2 text-sm">⏪ 10s</button>
+                <button id="rajBtnPlayPause" onclick="RajPlayer.togglePlay(event)" class="raj-ctrl-btn pointer-events-auto px-5 py-3 text-lg bg-sky-600/75 border-sky-300/60">⏸</button>
+                <button onclick="RajPlayer.seekBy(10, event)" class="raj-ctrl-btn pointer-events-auto px-3.5 py-2 text-sm">10s ⏩</button>
+            </div>
+
+            <!-- Bottom Slim Seek Bar -->
+            <div class="raj-slim-bottom space-y-1.5">
+                <input id="rajSeekSlider" type="range" min="0" max="100" value="0" step="0.1"
+                       oninput="RajPlayer.seekToPercent(this.value, event)"
+                       class="w-full accent-sky-400 cursor-pointer h-1.5">
+                <div class="flex items-center justify-between text-[11px] font-black text-white/95">
+                    <span id="rajTimeCur">00:00</span>
+                    <span id="rajStreamBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/15">HD STREAM</span>
+                    <span id="rajTimeDur">00:00</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================
+         100% BORDERLESS EDGE-TO-EDGE PDF VIEWER (ONLY CLOSE '✖' BUTTON)
+         ================================================================= -->
+    <div id="rajBorderlessPdfModal" class="raj-borderless-stage hidden bg-slate-950">
+        <button onclick="RajPlayer.closePdf()" aria-label="Close PDF"
+                class="fixed top-3 right-3 z-[105] w-10 h-10 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white font-black text-lg border-2 border-white/80 shadow-xl cursor-pointer flex items-center justify-center">✖</button>
+        <iframe id="rajPdfIframe" src="about:blank" class="w-full h-full border-0 m-0 p-0 bg-white" allowfullscreen></iframe>
+    </div>
+
+    <!-- =================================================================
+         FULL-SCREEN TCS CBT MOCK TEST ENGINE MODAL (DRIVEN BY portal-cbt.js)
+         ================================================================= -->
+    <div id="rajCbtModal" class="fixed inset-0 z-[95] hidden bg-slate-100 text-slate-900 flex flex-col overflow-hidden"></div>
+
+    <!-- =================================================================
+         STUDENT LOGIN / FEEDBACK / LEGAL POPUP MODAL
+         ================================================================= -->
+    <div id="portalModal" class="fixed inset-0 z-[100] hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass max-w-md w-full rounded-3xl p-5 space-y-3 max-h-[88vh] flex flex-col">
+            <div class="flex justify-between items-center border-b border-sky-200 pb-2">
+                <h3 id="portalModalTitle" class="font-black text-base">Modal</h3>
+                <button onclick="RajPortal.closeModal()" class="text-rose-600 font-black text-lg bg-transparent border-0 cursor-pointer">✕</button>
+            </div>
+            <div id="portalModalBody" class="overflow-y-auto space-y-3 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- =================================================================
+         UNIVERSAL PORTAL CORE CONTROLLER
+         ================================================================= -->
+    <script>
+    window.RajPortal = (function () {
+        // Set your default Cloudflare Worker Edge URL (e.g. "https://raj-proxy-1.yourname.workers.dev/edge")
+        // OR pass ?api=https://... in URL once — it auto-saves in localStorage!
+        const DEFAULT_API_BASE = "";
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramApi = (urlParams.get("api") || "").trim().replace(/\/+$/, "");
+        if (paramApi && /^https?:\/\//i.test(paramApi)) {
+            localStorage.setItem("raj_portal_api_base", paramApi);
+        }
+
+        const state = {
+            apiBase: (paramApi || localStorage.getItem("raj_portal_api_base") || DEFAULT_API_BASE || "").replace(/\/+$/, ""),
+            routeSlug: (urlParams.get("u") || urlParams.get("slug") || localStorage.getItem("raj_portal_last_slug") || "").trim(),
+            deepLinkCode: (urlParams.get("dl") || "").trim(),
+            config: null,       // resolved /public/resolve payload
+            coaching: null,
+            mainTab: "courses", // courses | tests | vault | notices
+            navLevel: "courses",// courses | subjects | topics | lectures
+            searchQuery: "",
+            courses: [],
+            subjects: [],
+            topics: [],
+            lectures: [],
+            exams: [],
+            announcements: [],
+            faqs: [],
+            selCourse: null,
+            selSubject: null,
+            selTopic: null,
+            user: JSON.parse(localStorage.getItem("raj_portal_user") || "null"),
+            continueList: JSON.parse(localStorage.getItem("raj_portal_continue") || "[]"),
+            bookmarks: JSON.parse(localStorage.getItem("raj_portal_bookmarks") || "[]")
+        };
+
+        function esc(s) {
+            return String(s ?? "")
+                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        }
+
+        function toast(msg, type = "info") {
+            const box = document.getElementById("portalToastBox");
+            if (!box) return;
+            const cls = { success: "bg-emerald-600", error: "bg-rose-600", warning: "bg-amber-600", info: "bg-blue-600" }[type] || "bg-blue-600";
+            const el = document.createElement("div");
+            el.className = `${cls} text-white font-extrabold text-xs px-4 py-3 rounded-2xl shadow-xl pointer-events-auto`;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        async function api(path, method = "GET", body = null) {
+            if (!state.apiBase) return { ok: false, data: { message: "Backend API URL not configured" } };
+            const opts = { method, headers: {} };
+            if (body !== null && method !== "GET") {
+                opts.headers["Content-Type"] = "application/json";
+                opts.body = JSON.stringify(body);
+            }
+            try {
+                const res = await fetch(`${state.apiBase}${path}`, opts);
+                const data = await res.json().catch(() => ({}));
+                return { ok: res.ok, status: res.status, data };
+            } catch (e) {
+                return { ok: false, status: 0, data: { message: `Network error: ${e.message}` } };
+            }
+        }
+
+        function showGateCard(html) {
+            document.getElementById("portalMainShell").classList.add("hidden");
+            document.getElementById("portalGateScreen").classList.remove("hidden");
+            document.getElementById("portalGateCard").innerHTML = html;
+        }
+
+        // =================================================================
+        // BOOTSTRAP: RESOLVE ?u=<custom-slug> OR ?dl=<deeplink>
+        // =================================================================
+        async function boot(pin = "") {
+            if (!state.apiBase || (!state.routeSlug && !state.deepLinkCode)) {
+                showGateCard(`
+                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-700 text-white text-3xl font-black flex items-center justify-center mx-auto shadow">🎓</div>
+                    <h1 class="text-xl font-black">Connect Universal Study Portal</h1>
+                    <p class="text-xs font-bold opacity-75">Apna Cloudflare Edge / Render Backend URL aur Coaching Custom URL Slug dalein:</p>
+                    <div class="space-y-2.5 text-left">
+                        <div><label class="text-[11px] font-black">Backend / Edge URL</label><input id="setupApiUrl" class="inp mt-1 font-mono" value="${esc(state.apiBase)}" placeholder="https://raj-proxy-1.workers.dev/edge"></div>
+                        <div><label class="text-[11px] font-black">Custom Portal Slug (?u=...)</label><input id="setupSlug" class="inp mt-1 font-mono" value="${esc(state.routeSlug)}" placeholder="e.g. rwa"></div>
+                    </div>
+                    <button onclick="RajPortal.saveGateSetup()" class="btn-brand w-full py-3 text-sm">🚀 Launch Portal</button>
+                `);
+                return;
+            }
+
+            // Optional Deep Link Resolution
+            let deepTarget = null;
+            if (state.deepLinkCode && !state.routeSlug) {
+                const dlr = await api(`/api/v1/public/deeplink/${encodeURIComponent(state.deepLinkCode)}`);
+                if (dlr.ok && dlr.data.deep_link) {
+                    deepTarget = dlr.data.deep_link;
+                    state.routeSlug = deepTarget.coaching_slug;
+                }
+            }
+
+            const qs = `?u=${encodeURIComponent(state.routeSlug)}${pin ? `&pin=${encodeURIComponent(pin)}` : ""}`;
+            const r = await api(`/api/v1/public/resolve${qs}`);
+            if (!r.ok || !r.data) {
+                showGateCard(`
+                    <div class="text-4xl">⚠️</div>
+                    <h1 class="text-xl font-black">Portal Unavailable</h1>
+                    <p class="text-xs font-bold opacity-75">${esc(r.data?.message || "Cannot reach server right now.")}</p>
+                    <button onclick="RajPortal.boot()" class="btn-brand px-6 py-2.5 text-xs">🔄 Retry</button>
+                `);
+                return;
+            }
+
+            const cfg = r.data;
+            if (cfg.action === "REDIRECT" && cfg.redirect_to) {
+                const target = cfg.redirect_to.startsWith("http") ? cfg.redirect_to : `${window.location.pathname}?u=${encodeURIComponent(cfg.redirect_to.replace(/^\?u=/, ""))}`;
+                window.location.replace(target);
+                return;
+            }
+
+            if (cfg.action === "PIN_REQUIRED") {
+                showGateCard(`
+                    <div class="text-4xl">🔐</div>
+                    <h1 class="text-xl font-black">Access PIN Required</h1>
+                    <p class="text-xs font-bold opacity-75">${esc(cfg.message)}</p>
+                    <input id="gatePinInp" type="password" class="inp text-center text-base tracking-widest" placeholder="Enter PIN..." onkeydown="if(event.key==='Enter') RajPortal.submitPin()">
+                    <button onclick="RajPortal.submitPin()" class="btn-brand w-full py-3 text-sm">🔓 Unlock Portal</button>
+                `);
+                return;
+            }
+
+            if (!cfg.ok || cfg.action !== "LOAD_PORTAL") {
+                const iconMap = { MAINTENANCE: "🚧", DISABLED: "🚫", EXPIRED: "⏰", NOT_FOUND: "🔍" };
+                showGateCard(`
+                    <div class="text-5xl">${iconMap[cfg.action] || "⚠️"}</div>
+                    <h1 class="text-xl font-black">${esc(cfg.title || cfg.action || "Unavailable")}</h1>
+                    <p class="text-xs font-bold opacity-75 leading-relaxed">${esc(cfg.message || "Portal link active nahi hai.")}</p>
+                    ${cfg.eta ? `<div class="text-xs font-black text-blue-600">ETA: ${esc(cfg.eta)}</div>` : ""}
+                `);
+                return;
+            }
+
+            // Apply Dynamic Branding, Theme, SEO, Notice Bar & Manifest
+            state.config = cfg;
+            state.coaching = cfg.coaching;
+            localStorage.setItem("raj_portal_last_slug", state.routeSlug);
+            applyDynamicBranding(cfg);
+
+            document.getElementById("portalGateScreen").classList.add("hidden");
+            document.getElementById("portalMainShell").classList.remove("hidden");
+            updateUserButton();
+
+            await loadCourses();
+
+            if (deepTarget) {
+                if (deepTarget.target_type === "lecture" && deepTarget.lecture_id) {
+                    playLecture(deepTarget.lecture_id, "Deep Link Class");
+                } else if (deepTarget.target_type === "exam" && deepTarget.exam_id) {
+                    switchMainTab("tests");
+                }
+            }
+        }
+
+        function saveGateSetup() {
+            const u = (document.getElementById("setupApiUrl").value || "").trim().replace(/\/+$/, "");
+            const s = (document.getElementById("setupSlug").value || "").trim();
+            if (!u || !s) return toast("URL aur Slug dono dalein", "warning");
+            state.apiBase = u;
+            state.routeSlug = s;
+            localStorage.setItem("raj_portal_api_base", u);
+            localStorage.setItem("raj_portal_last_slug", s);
+            const nextUrl = `${window.location.pathname}?u=${encodeURIComponent(s)}`;
+            window.history.replaceState({}, "", nextUrl);
+            boot();
+        }
+
+        function submitPin() {
+            const p = (document.getElementById("gatePinInp")?.value || "").trim();
+            if (!p) return toast("PIN dalein", "warning");
+            boot(p);
+        }
+
+        function applyDynamicBranding(cfg) {
+            const c = cfg.coaching || {};
+            const ui = cfg.portal_ui || {};
+            const accent = ui.primary_color || c.accent_color || "#0284c7";
+
+            document.documentElement.style.setProperty("--brand", accent);
+            document.getElementById("pageTitle").textContent = ui.title || c.name || "Raj Study Portal";
+            document.getElementById("hdrTitle").textContent = c.name || "Raj Study Portal";
+            document.getElementById("hdrSub").textContent = c.category || "HD Classes • Notes • CBT Tests";
+            document.getElementById("metaThemeColor").setAttribute("content", accent);
+
+            if (ui.seo?.meta_description) {
+                document.getElementById("metaDesc").setAttribute("content", ui.seo.meta_description);
+            }
+            if (ui.favicon_url) document.getElementById("pageFavicon").href = ui.favicon_url;
+            if (c.logo_url) document.getElementById("hdrLogo").src = c.logo_url;
+            if (ui.custom_css) document.getElementById("dynamicCustomCss").textContent = ui.custom_css;
+
+            const mLink = document.getElementById("pwaManifestLink");
+            if (mLink && state.apiBase) {
+                mLink.href = `${state.apiBase}/api/v1/public/manifest.json?u=${encodeURIComponent(c.slug)}`;
+            }
+
+            // Theme initialization
+            const savedTheme = localStorage.getItem("raj_portal_theme") || ui.theme || "sky_light";
+            if (savedTheme === "dark_pro" || savedTheme === "dark") document.body.classList.add("dark-mode");
+
+            // Notice bar
+            const nb = c.notice_bar || {};
+            const nbEl = document.getElementById("portalNoticeBar");
+            if (nb.enabled && nb.text) {
+                nbEl.textContent = `📢 ${nb.text}`;
+                nbEl.classList.remove("hidden");
+            } else {
+                nbEl.classList.add("hidden");
+            }
+
+            // CBT Tab visibility from feature flags
+            const ff = c.feature_flags || {};
+            document.getElementById("tabBtnTests").classList.toggle("hidden", ff.enable_cbt_tests === false);
+        }
+
+        function toggleTheme() {
+            const isDark = document.body.classList.toggle("dark-mode");
+            localStorage.setItem("raj_portal_theme", isDark ? "dark" : "sky_light");
+        }
+
+        function updateUserButton() {
+            const btn = document.getElementById("btnUserAuth");
+            if (!btn) return;
+            btn.textContent = state.user ? `👤 ${state.user.name || "Student"}` : "👤 Login";
+        }
+
+        // =================================================================
+        // NAVIGATION & DATA LOADING (COURSES -> SUBJECTS -> TOPICS -> LECTURES)
+        // =================================================================
+        async function switchMainTab(tab) {
+            state.mainTab = tab;
+            state.searchQuery = "";
+            const sinp = document.getElementById("portalSearchInp");
+            if (sinp) sinp.value = "";
+
+            ["courses", "tests", "vault", "notices"].forEach(t => {
+                const map = { courses: "tabBtnCourses", tests: "tabBtnTests", vault: "tabBtnVault", notices: "tabBtnNotices" };
+                document.getElementById(map[t])?.classList.toggle("active", t === tab);
+            });
+            document.getElementById("portalSearchWrap").classList.toggle("hidden", tab === "notices");
+
+            if (tab === "courses") {
+                state.navLevel = "courses";
+                renderStage();
+            } else if (tab === "tests") {
+                await loadExams();
+            } else if (tab === "vault") {
+                renderStage();
+            } else if (tab === "notices") {
+                await loadNoticesAndFaqs();
+            }
+        }
+
+        function goHome() {
+            switchMainTab("courses");
+        }
+
+        function handleSearch(q) {
+            state.searchQuery = String(q || "").trim().toLowerCase();
+            renderStage();
+        }
+
+        async function loadCourses() {
+            const stage = document.getElementById("portalContentStage");
+            stage.innerHTML = `<div class="glass rounded-2xl p-8 text-center text-xs font-extrabold opacity-75 animate-pulse">Loading batches...</div>`;
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/courses`);
+            let list = r.data?.courses || [];
+            const allowed = state.config?.allowed_course_ids || [];
+            if (allowed.length) {
+                const setA = new Set(allowed.map(String));
+                list = list.filter(c => setA.has(String(c.course_id)));
+            }
+            state.courses = list;
+            state.navLevel = "courses";
+            renderStage();
+        }
+
+        async function openCourse(courseId) {
+            state.selCourse = state.courses.find(c => String(c.course_id) === String(courseId));
+            if (!state.selCourse) return;
+            const stage = document.getElementById("portalContentStage");
+            stage.innerHTML = `<div class="glass rounded-2xl p-8 text-center text-xs font-extrabold opacity-75 animate-pulse">Loading subjects...</div>`;
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/subjects/${encodeURIComponent(courseId)}`);
+            state.subjects = r.data?.subjects || [];
+            state.navLevel = "subjects";
+            state.searchQuery = "";
+            document.getElementById("portalSearchInp").value = "";
+            renderStage();
+        }
+
+        async function openSubject(subjectId) {
+            state.selSubject = state.subjects.find(s => String(s.subject_id) === String(subjectId));
+            if (!state.selSubject || !state.selCourse) return;
+            const stage = document.getElementById("portalContentStage");
+            stage.innerHTML = `<div class="glass rounded-2xl p-8 text-center text-xs font-extrabold opacity-75 animate-pulse">Loading topics...</div>`;
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/topics/${encodeURIComponent(state.selCourse.course_id)}/${encodeURIComponent(subjectId)}`);
+            state.topics = r.data?.topics || [];
+            state.navLevel = "topics";
+            state.searchQuery = "";
+            document.getElementById("portalSearchInp").value = "";
+            renderStage();
+        }
+
+        async function openTopic(topicId) {
+            state.selTopic = state.topics.find(t => String(t.topic_id) === String(topicId));
+            if (!state.selTopic || !state.selSubject || !state.selCourse) return;
+            const stage = document.getElementById("portalContentStage");
+            stage.innerHTML = `<div class="glass rounded-2xl p-8 text-center text-xs font-extrabold opacity-75 animate-pulse">Loading classes...</div>`;
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/lectures/${encodeURIComponent(state.selCourse.course_id)}/${encodeURIComponent(state.selSubject.subject_id)}/${encodeURIComponent(topicId)}`);
+            state.lectures = r.data?.lectures || [];
+            state.navLevel = "lectures";
+            state.searchQuery = "";
+            document.getElementById("portalSearchInp").value = "";
+            renderStage();
+        }
+
+        function navBack(level) {
+            state.navLevel = level;
+            state.searchQuery = "";
+            document.getElementById("portalSearchInp").value = "";
+            renderStage();
+        }
+
+        async function loadExams() {
+            const stage = document.getElementById("portalContentStage");
+            stage.innerHTML = `<div class="glass rounded-2xl p-8 text-center text-xs font-extrabold opacity-75 animate-pulse">Loading CBT mock tests...</div>`;
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/cbt/exams`);
+            state.exams = r.data?.exams || [];
+            renderStage();
+        }
+
+        async function loadNoticesAndFaqs() {
+            const stage = document.getElementById("portalContentStage");
+            stage.innerHTML = `<div class="glass rounded-2xl p-8 text-center text-xs font-extrabold opacity-75 animate-pulse">Loading announcements...</div>`;
+            const [anRes, pgRes] = await Promise.all([
+                api(`/api/v1/public/announcements?coaching_slug=${encodeURIComponent(state.coaching.slug)}`),
+                api(`/api/v1/public/pages/home?coaching_slug=${encodeURIComponent(state.coaching.slug)}`)
+            ]);
+            state.announcements = anRes.data?.announcements || [];
+            state.faqs = pgRes.data?.faqs || [];
+            renderStage();
+        }
+
+        // =================================================================
+        // MAIN STAGE RENDERER (CLEAN CARD-BASED SLIDE NAVIGATION)
+        // =================================================================
+        function renderStage() {
+            const stage = document.getElementById("portalContentStage");
+            const q = state.searchQuery;
+
+            // TAB 1: COURSES DRILLDOWN
+            if (state.mainTab === "courses") {
+                if (state.navLevel === "courses") {
+                    const filtered = state.courses.filter(c => !q || `${c.course_name} ${c.category}`.toLowerCase().includes(q));
+                    const contHtml = (!q && state.continueList.length) ? `
+                        <div class="glass rounded-2xl p-4 space-y-2.5">
+                            <div class="font-black text-xs uppercase text-sky-700">▶️ Continue Learning</div>
+                            <div class="flex gap-3 overflow-x-auto pb-1">
+                                ${state.continueList.slice(0, 6).map(item => `
+                                    <div onclick="RajPortal.playLecture('${esc(item.lecture_id)}', ${JSON.stringify(item.title)})"
+                                         class="min-w-[210px] max-w-[230px] p-3 rounded-2xl bg-sky-50/90 dark:bg-slate-800 border border-sky-200 cursor-pointer hover:border-blue-500 shrink-0">
+                                        <div class="font-black text-xs truncate">${esc(item.title)}</div>
+                                        <div class="text-[10px] font-bold opacity-70 mt-0.5 truncate">${esc(item.course_name || "")}</div>
+                                        <div class="mt-2 text-[10px] font-black text-blue-600">▶ Resume Class</div>
+                                    </div>`).join("")}
+                            </div>
+                        </div>` : "";
+
+                    stage.innerHTML = `${contHtml}
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            ${filtered.map(c => `
+                                <div onclick="RajPortal.openCourse('${esc(c.course_id)}')" class="glass rounded-2xl overflow-hidden cursor-pointer hover:-translate-y-0.5 transition flex flex-col">
+                                    <div class="aspect-video bg-sky-100 relative overflow-hidden">
+                                        <img src="${esc(c.exam_logo || 'https://placehold.co/640x360/0284c7/ffffff?text=' + encodeURIComponent((c.course_name || 'Batch').slice(0, 18)))}"
+                                             onerror="this.src='https://placehold.co/640x360/0284c7/ffffff?text=HD+Batch'"
+                                             class="w-full h-full object-cover" loading="lazy">
+                                        <span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full text-[10px] font-black ${c.is_paid ? "bg-indigo-600 text-white" : "bg-emerald-600 text-white"}">
+                                            ${c.is_paid ? (c.price_inr > 0 ? `₹${c.price_inr}` : "PRO BATCH") : "FREE"}
+                                        </span>
+                                    </div>
+                                    <div class="p-4 flex-1 flex flex-col justify-between gap-2">
+                                        <div>
+                                            <div class="text-[10px] font-black uppercase text-sky-600">${esc(c.category || "Batch")}</div>
+                                            <h3 class="font-black text-sm mt-0.5 line-clamp-2">${esc(c.course_name)}</h3>
+                                        </div>
+                                        <div class="btn-brand text-center py-2 text-xs">Open Batch →</div>
+                                    </div>
+                                </div>`).join("") || `<div class="col-span-full glass rounded-2xl p-8 text-center text-xs font-bold opacity-70">No batches available right now.</div>`}
+                        </div>`;
+                    return;
+                }
+
+                if (state.navLevel === "subjects") {
+                    const filtered = state.subjects.filter(s => !q || (s.subject_name || "").toLowerCase().includes(q));
+                    stage.innerHTML = `
+                        <div class="glass rounded-2xl p-4 flex items-center justify-between gap-2">
+                            <button onclick="RajPortal.navBack('courses')" class="btn-soft px-3 py-1.5 text-xs">← Batches</button>
+                            <div class="font-black text-sm truncate">${esc(state.selCourse?.course_name)}</div>
+                            <span class="text-xs font-black opacity-70">${filtered.length} Subjects</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            ${filtered.map(s => `
+                                <div onclick="RajPortal.openSubject('${esc(s.subject_id)}')" class="glass rounded-2xl p-4 flex items-center gap-3 cursor-pointer hover:border-blue-500 transition">
+                                    <img src="${esc(s.subject_logo || 'https://placehold.co/64x64/0284c7/ffffff?text=📚')}" onerror="this.src='https://placehold.co/64x64/0284c7/ffffff?text=📚'" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-sky-200">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="font-black text-sm truncate">${esc(s.subject_name)}</div>
+                                        <div class="text-[11px] font-bold text-blue-600 mt-0.5">Open Topics →</div>
+                                    </div>
+                                </div>`).join("") || `<div class="col-span-full glass rounded-2xl p-8 text-center text-xs font-bold opacity-70">No subjects found.</div>`}
+                        </div>`;
+                    return;
+                }
+
+                if (state.navLevel === "topics") {
+                    const filtered = state.topics.filter(t => !q || `${t.topic_name} ${t.chapter_name}`.toLowerCase().includes(q));
+                    stage.innerHTML = `
+                        <div class="glass rounded-2xl p-4 flex items-center justify-between gap-2">
+                            <button onclick="RajPortal.navBack('subjects')" class="btn-soft px-3 py-1.5 text-xs">← Subjects</button>
+                            <div class="font-black text-sm truncate">${esc(state.selSubject?.subject_name)}</div>
+                            <span class="text-xs font-black opacity-70">${filtered.length} Topics</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            ${filtered.map((t, idx) => `
+                                <div onclick="RajPortal.openTopic('${esc(t.topic_id)}')" class="glass rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-blue-500 transition">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-900 font-black text-xs flex items-center justify-center shrink-0">${idx + 1}</div>
+                                        <div class="min-w-0">
+                                            <div class="font-black text-sm truncate">${esc(t.topic_name)}</div>
+                                            ${t.chapter_name ? `<div class="text-[10px] font-bold opacity-70">${esc(t.chapter_name)}</div>` : ""}
+                                        </div>
+                                    </div>
+                                    <span class="text-xs font-black text-blue-600 shrink-0">Classes →</span>
+                                </div>`).join("") || `<div class="col-span-full glass rounded-2xl p-8 text-center text-xs font-bold opacity-70">No topics found.</div>`}
+                        </div>`;
+                    return;
+                }
+
+                if (state.navLevel === "lectures") {
+                    const filtered = state.lectures.filter(l => !q || (l.title || "").toLowerCase().includes(q));
+                    const bmSet = new Set(state.bookmarks.map(b => String(b.lecture_id)));
+                    stage.innerHTML = `
+                        <div class="glass rounded-2xl p-4 flex items-center justify-between gap-2">
+                            <button onclick="RajPortal.navBack('topics')" class="btn-soft px-3 py-1.5 text-xs">← Topics</button>
+                            <div class="font-black text-sm truncate">${esc(state.selTopic?.topic_name)}</div>
+                            <span class="text-xs font-black opacity-70">${filtered.length} Classes</span>
+                        </div>
+                        <div class="space-y-3">
+                            ${filtered.map(l => {
+                                const isBm = bmSet.has(String(l.lecture_id));
+                                return `
+                                <div class="glass rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer" onclick="RajPortal.playLecture('${esc(l.lecture_id)}', ${JSON.stringify(l.title)})">
+                                        <img src="${esc(l.thumbnail || 'https://placehold.co/160x90/0284c7/ffffff?text=HD')}" onerror="this.src='https://placehold.co/160x90/0284c7/ffffff?text=HD'"
+                                             class="w-24 h-14 rounded-xl object-cover shrink-0 border border-sky-200 bg-slate-900">
+                                        <div class="min-w-0">
+                                            <div class="font-black text-xs sm:text-sm line-clamp-2">#${esc(l.seq_code)} ${esc(l.title)}</div>
+                                            <div class="text-[10px] font-bold opacity-70 mt-0.5">${esc(l.date_and_time || "HD Stream")}</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <button onclick="RajPortal.playLecture('${esc(l.lecture_id)}', ${JSON.stringify(l.title)})" class="btn-brand px-4 py-2 text-xs">▶ Watch HD</button>
+                                        ${l.has_pdf1 ? `<button onclick="RajPortal.openLecturePdf('${esc(l.lecture_id)}', 1)" class="btn-soft px-3 py-2 text-xs">📄 PDF</button>` : ""}
+                                        ${l.has_pdf2 ? `<button onclick="RajPortal.openLecturePdf('${esc(l.lecture_id)}', 2)" class="btn-soft px-2.5 py-2 text-xs">📄 2</button>` : ""}
+                                        <button onclick="RajPortal.toggleBookmark('${esc(l.lecture_id)}', ${JSON.stringify(l.title)})" class="btn-soft px-2.5 py-2 text-xs" title="Save to Study Vault">${isBm ? "⭐" : "☆"}</button>
+                                    </div>
+                                </div>`;
+                            }).join("") || `<div class="glass rounded-2xl p-8 text-center text-xs font-bold opacity-70">No classes found in this topic.</div>`}
+                        </div>`;
+                    return;
+                }
+            }
+
+            // TAB 2: TCS CBT MOCK TESTS
+            if (state.mainTab === "tests") {
+                const filtered = state.exams.filter(e => !q || `${e.title} ${e.category}`.toLowerCase().includes(q));
+                stage.innerHTML = `
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        ${filtered.map(ex => `
+                            <div class="glass rounded-2xl p-4 space-y-3 flex flex-col justify-between">
+                                <div>
+                                    <div class="flex justify-between items-center text-[10px] font-black">
+                                        <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900">${esc(ex.category || "TCS CBT")}</span>
+                                        <span class="text-blue-600">⏱ ${ex.duration_mins} Mins</span>
+                                    </div>
+                                    <h3 class="font-black text-sm mt-2">${esc(ex.title)}</h3>
+                                    <div class="text-[11px] font-bold opacity-75 mt-1">Marks: +${ex.marks_pos} / -${ex.marks_neg} • Sections: ${(ex.sections || []).length || 1}</div>
+                                </div>
+                                <button onclick="RajPortal.startCbtExam('${esc(ex.exam_id)}')" class="btn-brand w-full py-2.5 text-xs">📝 Start TCS CBT Test</button>
+                            </div>`).join("") || `<div class="col-span-full glass rounded-2xl p-8 text-center text-xs font-bold opacity-70">Abhi koi mock test published nahi hai.</div>`}
+                    </div>`;
+                return;
+            }
+
+            // TAB 3: PERSONAL STUDY VAULT (BOOKMARKS + CONTINUE HISTORY)
+            if (state.mainTab === "vault") {
+                stage.innerHTML = `
+                    <div class="glass rounded-2xl p-5 space-y-3">
+                        <h3 class="font-black text-sm">⭐ Saved Classes &amp; Bookmarks (${state.bookmarks.length})</h3>
+                        <div class="space-y-2">
+                            ${state.bookmarks.map(b => `
+                                <div class="p-3 rounded-xl bg-sky-50/80 dark:bg-slate-800 border border-sky-200 flex justify-between items-center gap-2 text-xs">
+                                    <div class="font-black truncate">${esc(b.title)}</div>
+                                    <div class="flex gap-1.5 shrink-0">
+                                        <button onclick="RajPortal.playLecture('${esc(b.lecture_id)}', ${JSON.stringify(b.title)})" class="btn-brand px-3 py-1.5 text-[11px]">▶ Play</button>
+                                        <button onclick="RajPortal.toggleBookmark('${esc(b.lecture_id)}', ${JSON.stringify(b.title)})" class="btn-soft px-2.5 py-1.5 text-[11px]">✕</button>
+                                    </div>
+                                </div>`).join("") || `<div class="text-xs font-bold opacity-70 py-4 text-center">Kisi bhi class par ☆ dabakar yahan save karein.</div>`}
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            // TAB 4: ANNOUNCEMENTS & FAQS
+            stage.innerHTML = `
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="glass rounded-2xl p-5 space-y-3">
+                        <h3 class="font-black text-sm">🔔 Latest Announcements</h3>
+                        ${state.announcements.map(a => `
+                            <div class="p-3.5 rounded-xl bg-sky-50/80 dark:bg-slate-800 border border-sky-200 space-y-1 text-xs">
+                                <div class="font-black">${esc(a.title)}</div>
+                                <div class="font-semibold opacity-85">${esc(a.message)}</div>
+                                <div class="text-[10px] opacity-60">${esc(a.created_at || "")}</div>
+                            </div>`).join("") || `<div class="text-xs font-bold opacity-70">No announcements right now.</div>`}
+                    </div>
+                    <div class="glass rounded-2xl p-5 space-y-3">
+                        <h3 class="font-black text-sm">❓ Frequently Asked Questions</h3>
+                        ${state.faqs.map(f => `
+                            <details class="p-3 rounded-xl bg-sky-50/80 dark:bg-slate-800 border border-sky-200 text-xs">
+                                <summary class="font-black cursor-pointer">${esc(f.question)}</summary>
+                                <div class="font-semibold opacity-85 mt-2">${esc(f.answer)}</div>
+                            </details>`).join("") || `<div class="text-xs font-bold opacity-70">No FAQs added yet.</div>`}
+                    </div>
+                </div>`;
+        }
+
+        // =================================================================
+        // PLAYBACK & PDF DELEGATION TO portal-player.js (STREAM-ONLY)
+        // =================================================================
+        async function playLecture(lectureId, titleHint = "HD Class") {
+            toast("⏳ Resolving HD stream...", "info");
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/lecture/${encodeURIComponent(lectureId)}/play`);
+            if (!r.ok || !r.data.stream_source) {
+                return toast(r.data?.message || "Stream unavailable right now", "error");
+            }
+            const info = r.data;
+            saveContinueHistory({
+                lecture_id: lectureId,
+                title: info.title || titleHint,
+                course_name: state.selCourse?.course_name || state.coaching?.name || ""
+            });
+            if (window.RajPlayer && typeof window.RajPlayer.open === "function") {
+                window.RajPlayer.open(info, state.config?.player_pdf || {});
+            } else {
+                toast("Player module (portal-player.js) missing!", "error");
+            }
+        }
+
+        async function openLecturePdf(lectureId, num = 1) {
+            toast("📄 Opening Borderless PDF...", "info");
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/lecture/${encodeURIComponent(lectureId)}/play`);
+            const url = num === 2 ? r.data?.pdf2_url : r.data?.pdf1_url;
+            if (!url) return toast("PDF link not available", "warning");
+            if (window.RajPlayer && typeof window.RajPlayer.openPdf === "function") {
+                window.RajPlayer.openPdf(url);
+            }
+        }
+
+        function startCbtExam(examId) {
+            if (window.RajCBT && typeof window.RajCBT.startExam === "function") {
+                window.RajCBT.startExam(examId);
+            } else {
+                toast("CBT module (portal-cbt.js) missing!", "error");
+            }
+        }
+
+        function saveContinueHistory(entry) {
+            state.continueList = [entry, ...state.continueList.filter(x => String(x.lecture_id) !== String(entry.lecture_id))].slice(0, 15);
+            localStorage.setItem("raj_portal_continue", JSON.stringify(state.continueList));
+        }
+
+        function toggleBookmark(lectureId, title) {
+            const exists = state.bookmarks.some(b => String(b.lecture_id) === String(lectureId));
+            if (exists) {
+                state.bookmarks = state.bookmarks.filter(b => String(b.lecture_id) !== String(lectureId));
+                toast("Removed from Study Vault", "info");
+            } else {
+                state.bookmarks.unshift({ lecture_id: lectureId, title });
+                toast("⭐ Saved to Study Vault", "success");
+            }
+            localStorage.setItem("raj_portal_bookmarks", JSON.stringify(state.bookmarks));
+            renderStage();
+        }
+
+        // =================================================================
+        // STUDENT AUTH, FEEDBACK & LEGAL MODALS
+        // =================================================================
+        function openModal(title, html) {
+            document.getElementById("portalModalTitle").textContent = title;
+            document.getElementById("portalModalBody").innerHTML = html;
+            document.getElementById("portalModal").classList.remove("hidden");
+        }
+        function closeModal() { document.getElementById("portalModal").classList.add("hidden"); }
+
+        function openAuthModal() {
+            if (state.user) {
+                return openModal("👤 Student Account", `
+                    <div class="p-3 rounded-xl bg-sky-50 font-bold">Logged in as <b>${esc(state.user.name || "Student")}</b> (${esc(state.user.uid || state.user.phone || "Guest")})</div>
+                    <button onclick="RajPortal.logoutStudent()" class="w-full py-2.5 rounded-xl bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">🚪 Logout</button>
+                `);
+            }
+            const ff = state.coaching?.feature_flags || {};
+            openModal("👤 Student Login", `
+                <div class="space-y-2.5">
+                    <div><label class="font-bold">Mobile Number / Email</label><input id="auPhone" class="inp mt-1" placeholder="10-digit mobile"></div>
+                    ${ff.enable_otp_login !== false ? `
+                    <div class="flex gap-2">
+                        <input id="auOtp" class="inp" placeholder="Enter OTP">
+                        <button onclick="RajPortal.authStep('send_otp')" class="btn-soft px-3 text-xs shrink-0">Send OTP</button>
+                    </div>
+                    <button onclick="RajPortal.authStep('verify_otp')" class="btn-brand w-full py-2.5 text-xs">🔐 Verify OTP Login</button>` : ""}
+                    ${ff.enable_pass_login !== false ? `
+                    <div class="pt-2 border-t border-sky-100 space-y-2">
+                        <input id="auPass" type="password" class="inp" placeholder="Or Password...">
+                        <button onclick="RajPortal.authStep('login_pass')" class="btn-soft w-full py-2 text-xs">🔑 Login With Password</button>
+                    </div>` : ""}
+                </div>
+            `);
+        }
+
+        async function authStep(action) {
+            const phone = document.getElementById("auPhone")?.value.trim() || "";
+            const otp = document.getElementById("auOtp")?.value.trim() || "";
+            const password = document.getElementById("auPass")?.value.trim() || "";
+            if (!phone) return toast("Mobile number dalein", "warning");
+            const r = await api(`/api/v1/public/${encodeURIComponent(state.coaching.slug)}/auth/passthrough`, "POST", { action, phone, otp, password });
+            if (!r.ok) return toast(r.data?.message || "Auth failed", "error");
+            if (action === "send_otp") return toast("📲 OTP sent!", "success");
+
+            const norm = r.data?.normalized || r.data?.data || {};
+            state.user = {
+                uid: norm.uid || phone,
+                name: norm.name || "Student",
+                phone,
+                token: norm.token || ""
+            };
+            localStorage.setItem("raj_portal_user", JSON.stringify(state.user));
+            updateUserButton();
+            closeModal();
+            toast(`✅ Welcome ${state.user.name}!`, "success");
+        }
+
+        function logoutStudent() {
+            state.user = null;
+            localStorage.removeItem("raj_portal_user");
+            updateUserButton();
+            closeModal();
+            toast("Logged out", "info");
+        }
+
+        function openFeedbackModal() {
+            openModal("💬 Feedback / Issue Report", `
+                <div class="space-y-2.5">
+                    <select id="fbCat" class="inp"><option value="course">Course / Video</option><option value="test">CBT Test</option><option value="technical">Technical Issue</option><option value="general">General Feedback</option></select>
+                    <textarea id="fbMsg" rows="4" class="inp" placeholder="Write your message or report..."></textarea>
+                    <button onclick="RajPortal.submitFeedback()" class="btn-brand w-full py-2.5 text-xs">📨 Submit Feedback</button>
+                </div>
+            `);
+        }
+
+        async function submitFeedback() {
+            const msg = document.getElementById("fbMsg").value.trim();
+            if (!msg) return toast("Message likhein", "warning");
+            const r = await api("/api/v1/public/feedback", "POST", {
+                kind: "feedback", coaching_slug: state.coaching.slug,
+                category: document.getElementById("fbCat").value,
+                user_id: state.user?.uid || "guest", message: msg
+            });
+            if (r.ok) { closeModal(); toast("✅ Thank you for your feedback!", "success"); }
+        }
+
+        function showLegal(which) {
+            const lg = state.config?.legal || {};
+            const map = {
+                privacy: ["🔒 Privacy Policy", lg.privacy_policy || "Privacy policy active."],
+                terms: ["📜 Terms & Conditions", lg.terms_conditions || "Terms active."],
+                refund: ["💳 Refund Policy", lg.refund_policy || "Refund policy active."]
+            };
+            const [t, body] = map[which] || ["Info", ""];
+            openModal(t, `<div class="leading-relaxed font-semibold whitespace-pre-wrap">${esc(body)}</div>`);
+        }
+
+        // Offline / Online listeners
+        window.addEventListener("offline", () => document.getElementById("offlineBanner")?.classList.remove("hidden"));
+        window.addEventListener("online", () => {
+            document.getElementById("offlineBanner")?.classList.add("hidden");
+            toast("🌐 Back Online!", "success");
+        });
+
+        document.addEventListener("DOMContentLoaded", () => boot());
+
+        return {
+            state, esc, toast, api, boot, saveGateSetup, submitPin,
+            toggleTheme, switchMainTab, goHome, handleSearch,
+            openCourse, openSubject, openTopic, navBack,
+            playLecture, openLecturePdf, startCbtExam, toggleBookmark,
+            openModal, closeModal, openAuthModal, authStep, logoutStudent,
+            openFeedbackModal, submitFeedback, showLegal
+        };
+    })();
+    </script>
+
+    <!-- BORDERLESS HD PLAYER & TCS CBT ENGINE SCRIPTS -->
+    <script src="portal-player.js?v=101"></script>
+    <script src="portal-cbt.js?v=101"></script>
+</body>
+</html>
