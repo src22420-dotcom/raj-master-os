@@ -321,7 +321,7 @@
     window.RajPortal = (function () {
         // Set your default Cloudflare Worker Edge URL (e.g. "https://raj-proxy-1.yourname.workers.dev/edge")
         // OR pass ?api=https://... in URL once — it auto-saves in localStorage!
-        const DEFAULT_API_BASE = "";
+        const DEFAULT_API_BASE = "https://rwa.godara4224.workers.dev/edge";
 
         const urlParams = new URLSearchParams(window.location.search);
         const paramApi = (urlParams.get("api") || "").trim().replace(/\/+$/, "");
