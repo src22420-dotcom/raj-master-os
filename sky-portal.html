@@ -1,0 +1,1156 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#0d6efd">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>RWA Sky Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre'] }
+    };
+  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  <style>
+    :root {
+      --rwa-blue: #0b6ef3;
+      --rwa-blue-dark: #0753ba;
+      --rwa-bg: #f4f6fa;
+      --rwa-card: #ffffff;
+      --rwa-border: #e5eaf2;
+      --rwa-text: #111827;
+      --rwa-sub: #64748b;
+      --navy-top: #0c1733;
+      --navy-body: #091229;
+    }
+    body.dark-mode {
+      --rwa-bg: #0b1120;
+      --rwa-card: #131c31;
+      --rwa-border: #24324d;
+      --rwa-text: #f8fafc;
+      --rwa-sub: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 0;
+      background: var(--rwa-bg);
+      color: var(--rwa-text);
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    .app-shell {
+      max-width: 520px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background: var(--rwa-bg);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 36px rgba(15, 23, 42, 0.12);
+    }
+    @media (min-width: 960px) {
+      .app-shell { max-width: 680px; }
+    }
+
+    /* TOP BLUE RWA HEADER */
+    .rwa-topbar {
+      background: linear-gradient(135deg, var(--rwa-blue), #1677ff);
+      color: #fff;
+      padding: 12px 14px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 3px 12px rgba(11, 110, 243, 0.25);
+    }
+    .rwa-icon-btn {
+      background: transparent;
+      border: 0;
+      color: #fff;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      font-size: 18px;
+    }
+    .rwa-icon-btn:active { background: rgba(255,255,255,0.18); }
+    .rwa-badge-dot {
+      position: absolute;
+      top: 2px; right: 2px;
+      min-width: 16px; height: 16px;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #fff;
+    }
+
+    /* SCREENS */
+    .sky-view { display: none; flex: 1; flex-direction: column; padding-bottom: 92px; }
+    .sky-view.active { display: flex; animation: fadeUp 0.2s ease; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* EXACT 2-STEP LOGIN SCREENS */
+    .login-screen {
+      position: fixed; inset: 0; z-index: 80;
+      background: linear-gradient(180deg, #e7f1ff 0%, #f8fbff 42%, #ffffff 100%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 22px 26px;
+      overflow-y: auto;
+    }
+    .login-screen.show { display: flex; }
+    .login-box { width: 100%; max-width: 420px; margin: auto 0; }
+    .rwa-logo-tile {
+      width: 82px; height: 82px;
+      border-radius: 22px;
+      background: #fff7ed;
+      border: 1.5px solid #fde68a;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 18px;
+      overflow: hidden;
+    }
+    .rwa-input-pill {
+      display: flex; align-items: center; gap: 10px;
+      background: #ffffff;
+      border: 1.5px solid #d1d5db;
+      border-radius: 999px;
+      padding: 12px 16px;
+      transition: 0.2s;
+    }
+    .rwa-input-pill:focus-within { border-color: var(--rwa-blue); box-shadow: 0 0 0 3px rgba(11,110,243,0.14); }
+    .rwa-input-pill input {
+      border: 0; outline: 0; background: transparent;
+      flex: 1; font-size: 14px; font-weight: 600; color: #0f172a;
+    }
+    .rwa-btn-blue {
+      width: 100%;
+      background: var(--rwa-blue);
+      color: #fff;
+      border: 0;
+      border-radius: 14px;
+      padding: 14px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(11, 110, 243, 0.28);
+    }
+    .rwa-btn-blue:active { transform: scale(0.98); }
+
+    /* HOME BANNER CAROUSEL */
+    .banner-carousel {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #0f172a;
+      aspect-ratio: 16 / 9;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+      cursor: pointer;
+    }
+    .banner-dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+    .banner-dot { width: 7px; height: 7px; border-radius: 99px; background: #cbd5e1; transition: 0.25s; }
+    .banner-dot.active { width: 18px; background: var(--rwa-blue); }
+
+    /* EXACT 3x4 RWA HOME GRID TILES */
+    .rwa-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .rwa-tile {
+      background: var(--rwa-card);
+      border: 1px solid var(--rwa-border);
+      border-radius: 14px;
+      padding: 14px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 8px;
+      min-height: 108px;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .rwa-tile:active { transform: scale(0.96); border-color: var(--rwa-blue); }
+    .rwa-tile-icon { font-size: 28px; line-height: 1; }
+    .rwa-tile-lbl { font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--rwa-text); }
+
+    /* FLOATING 4-ICON BOTTOM PILL BAR (EXACT SCREENSHOT MATCH) */
+    .sky-bottom-pill-wrap {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 28px);
+      max-width: 480px;
+      z-index: 45;
+    }
+    .sky-bottom-pill {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--rwa-border);
+      border-radius: 999px;
+      padding: 6px 10px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+    }
+    body.dark-mode .sky-bottom-pill { background: rgba(19, 28, 49, 0.96); }
+    .pill-tab {
+      background: transparent; border: 0;
+      padding: 9px 0;
+      border-radius: 999px;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--rwa-sub);
+      font-size: 20px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .pill-tab.active {
+      background: #e8f1ff;
+      color: #0b6ef3;
+      font-weight: 900;
+    }
+    body.dark-mode .pill-tab.active { background: rgba(11, 110, 243, 0.22); color: #60a5fa; }
+
+    /* PROGRESS REPORT DARK NAVY THEME (EXACT SCREENSHOT MATCH) */
+    .progress-navy-wrap {
+      background: linear-gradient(180deg, #1b2234 0%, #0b142d 28%, #070e24 100%);
+      color: #fff;
+      flex: 1;
+      padding-bottom: 92px;
+    }
+    .prog-tab-btn {
+      padding: 8px 14px;
+      border-radius: 10px 10px 0 0;
+      background: rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+      border: 0;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .prog-tab-btn.active { background: #ffffff; color: #0f172a; }
+    .prog-stat-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 16px;
+      padding: 16px 12px;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+    }
+    .donut-ring {
+      width: 158px; height: 158px;
+      border-radius: 50%;
+      margin: 12px auto;
+      display: flex; align-items: center; justify-content: center;
+      background: conic-gradient(#1d4ed8 0deg, #e2e8f0 0deg);
+    }
+    .donut-hole {
+      width: 104px; height: 104px;
+      border-radius: 50%;
+      background: #ffffff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 900; color: #1d4ed8;
+    }
+
+    /* CARDS & BADGES */
+    .sky-card {
+      background: var(--rwa-card);
+      border: 1px solid var(--rwa-border);
+      border-radius: 16px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+    }
+    .status-pill-btn {
+      font-size: 10.5px; font-weight: 800;
+      padding: 5px 10px; border-radius: 99px;
+      border: 1px solid transparent; cursor: pointer;
+    }
+    .st-not { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+    .st-done { background: #dcfce7; color: #15803d; border-color: #86efac; }
+    .st-rev { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+
+    /* SIDE DRAWER */
+    .drawer-backdrop {
+      position: fixed; inset: 0; z-index: 70;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+    }
+    .drawer-backdrop.show { display: block; }
+    .drawer-panel {
+      width: 82%; max-width: 310px; height: 100%;
+      background: var(--rwa-card);
+      color: var(--rwa-text);
+      display: flex; flex-direction: column;
+      overflow-y: auto;
+      box-shadow: 6px 0 28px rgba(0,0,0,0.28);
+    }
+
+    /* 99% TRANSPARENT BORDERLESS VIDEO PLAYER (Webportal-main style) */
+    .player-overlay {
+      position: fixed; inset: 0; z-index: 90;
+      background: #0a0a0a; color: #fff;
+      display: none; flex-direction: column;
+      overflow-y: auto;
+    }
+    .player-overlay.show { display: flex; }
+    .yt-seek::-webkit-slider-runnable-track { height: 5px; background: rgba(255,255,255,0.32); border-radius: 99px; }
+    .yt-seek::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: #ef4444; margin-top: -4px;
+    }
+    .player-watermark {
+      position: absolute; z-index: 32; pointer-events: none;
+      font-size: 11px; font-weight: 800; color: rgba(255,255,255,0.28);
+      background: rgba(0,0,0,0.18); padding: 2px 8px; border-radius: 6px;
+      animation: wmFloat 18s infinite alternate ease-in-out;
+    }
+    @keyframes wmFloat {
+      0% { top: 14%; left: 10%; }
+      50% { top: 68%; left: 58%; }
+      100% { top: 22%; left: 62%; }
+    }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* EXACT INDEX(14) CHECKOUT / MODALS */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 95;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; overflow-y: auto;
+    }
+    .modal-bg.show { display: flex; }
+    .price-box {
+      background: #eff6ff; padding: 14px; border-radius: 14px;
+      border: 1.5px dashed #2563eb; margin-bottom: 14px;
+    }
+    body.dark-mode .price-box { background: #1e293b; border-color: #60a5fa; }
+    .price-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--rwa-sub); }
+    .price-row.final { font-size: 17px; color: var(--rwa-text); border-top: 1px solid var(--rwa-border); padding-top: 8px; margin-top: 6px; margin-bottom: 0; font-weight: 900; }
+
+    /* CBT FULLSCREEN */
+    .cbt-overlay {
+      position: fixed; inset: 0; z-index: 96;
+      background: #f1f5f9; color: #0f172a;
+      display: none; flex-direction: column; overflow: hidden;
+    }
+    .cbt-overlay.show { display: flex; }
+    .cbt-opt {
+      border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 12px 14px;
+      background: #fff; cursor: pointer; display: flex; gap: 10px; align-items: flex-start;
+      font-size: 14px; font-weight: 600; margin-bottom: 10px;
+    }
+    .cbt-opt.selected { border-color: #1d4ed8; background: #eff6ff; }
+    .cbt-opt.correct { border-color: #16a34a; background: #dcfce7; }
+    .cbt-opt.wrong { border-color: #dc2626; background: #fee2e2; }
+
+    .toast-item {
+      pointer-events: auto; padding: 11px 14px; border-radius: 12px;
+      color: #fff; font-size: 12px; font-weight: 800;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.28);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOAST STACK -->
+  <div id="skyToastStack" class="fixed top-4 right-4 z-[99999] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- MAINTENANCE / BAN GATE OVERLAY (Feature #13) -->
+  <div id="maintenanceOverlay" class="fixed inset-0 z-[99990] bg-slate-950/95 text-white hidden items-center justify-center p-6 text-center">
+    <div class="max-w-sm w-full bg-slate-900 border border-slate-700 rounded-3xl p-7 space-y-4 shadow-2xl">
+      <div id="maintIcon" class="text-5xl">🚧</div>
+      <h2 id="maintTitle" class="text-xl font-black">App Under Maintenance</h2>
+      <p id="maintMessage" class="text-sm text-slate-300 leading-relaxed">Hum system ko upgrade kar rahe hain. Kripya thodi der baad try karein.</p>
+      <div id="maintEta" class="text-xs font-extrabold text-amber-400 hidden"></div>
+      <div class="flex gap-2 pt-2">
+        <button onclick="location.reload()" class="rwa-btn-blue flex-1 text-sm">🔄 Check Again</button>
+        <button id="maintLogoutBtn" onclick="executeSkyLogout()" class="hidden px-4 py-3 rounded-xl bg-rose-600 text-white font-extrabold text-xs border-0 cursor-pointer">🚪 Logout</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW VERSION UPDATE MODAL (Feature #13) -->
+  <div id="updateModal" class="modal-bg">
+    <div class="sky-card max-w-sm w-full p-6 text-center space-y-3">
+      <div class="text-4xl">🚀</div>
+      <h3 class="text-lg font-black">New Version Available!</h3>
+      <div id="updateVerBadge" class="inline-block px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-black">v9.1.0</div>
+      <p id="updateNotesText" class="text-xs text-slate-600 dark:text-slate-300 font-semibold"></p>
+      <a id="updateDownloadLink" href="#" target="_blank" class="rwa-btn-blue block no-underline text-center">⬇ Update Now</a>
+      <button id="updateLaterBtn" onclick="closeModalById('updateModal')" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-extrabold text-xs border-0 cursor-pointer">Later</button>
+    </div>
+  </div>
+
+  <!-- STARTUP WHATSAPP & TELEGRAM BACKUP POPUP (Feature #10) -->
+  <div id="backupPopupModal" class="modal-bg">
+    <div class="sky-card max-w-sm w-full p-6 text-center space-y-4">
+      <div class="w-14 h-14 rounded-2xl bg-blue-100 text-blue-700 text-3xl flex items-center justify-center mx-auto">🔔</div>
+      <div>
+        <h3 id="bpTitle" class="text-lg font-black">Backup & Updates Join Karein!</h3>
+        <p id="bpMsg" class="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed">Future updates, backup links aur free PDF notes ke liye WhatsApp aur Telegram zaroor join karein.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <a id="bpWaBtn" href="#" target="_blank" class="py-3 px-3 rounded-xl bg-emerald-600 text-white font-extrabold text-xs no-underline flex items-center justify-center gap-1.5 shadow">💬 <span id="bpWaLabel">WhatsApp</span></a>
+        <a id="bpTgBtn" href="#" target="_blank" class="py-3 px-3 rounded-xl bg-sky-600 text-white font-extrabold text-xs no-underline flex items-center justify-center gap-1.5 shadow">✈️ <span id="bpTgLabel">Telegram</span></a>
+      </div>
+      <button id="bpContinueBtn" onclick="dismissBackupPopup()" class="w-full py-3 rounded-xl bg-slate-900 text-white font-extrabold text-xs border-0 cursor-pointer">Continue →</button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       2-STEP RWA LOGIN SCREENS (EXACT SCREENSHOT 1 & 2 MATCH)
+       ========================================================= -->
+  <div id="loginStep1" class="login-screen">
+    <div class="w-full max-w-md flex justify-end">
+      <button id="btnGuestPreview" onclick="enterGuestPreview()" class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-extrabold text-[11px] cursor-pointer">Skip Preview →</button>
+    </div>
+    <div class="login-box">
+      <div class="rwa-logo-tile"><img id="loginLogo1" src="" class="w-full h-full object-cover hidden"><span id="loginLogoFallback1" class="text-3xl font-black text-blue-700">RWA</span></div>
+      <h1 class="text-2xl font-black text-center text-slate-900">Welcome!</h1>
+      <p class="text-xs font-semibold text-center text-slate-500 mt-1 mb-7">Please enter your details to continue.</p>
+
+      <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide mb-2">PHONE / EMAIL</div>
+      <div class="rwa-input-pill mb-4">
+        <span class="text-slate-400">👤</span>
+        <input id="loginIdInput" type="text" placeholder="Enter email or phone" onkeydown="if(event.key==='Enter') goToLoginStep2()">
+      </div>
+
+      <button onclick="goToLoginStep2()" class="rwa-btn-blue mb-3">Continue</button>
+
+      <div class="text-center mt-2">
+        <button onclick="openDirectTokenMode()" class="text-xs font-extrabold text-blue-700 bg-transparent border-0 cursor-pointer underline">🔑 Login via Direct JWT Token</button>
+      </div>
+    </div>
+    <p class="text-[11px] text-center text-slate-500 max-w-xs leading-relaxed">
+      By signing in, you agree to our <a href="#" onclick="openUtilityView('legal');return false;" class="underline font-bold text-slate-700">Terms & Conditions</a> & <a href="#" onclick="openUtilityView('legal');return false;" class="underline font-bold text-slate-700">Privacy Policy</a>
+    </p>
+  </div>
+
+  <div id="loginStep2" class="login-screen">
+    <div class="w-full max-w-md flex items-center gap-2 text-slate-700 font-bold text-sm">
+      <button onclick="backToLoginStep1()" class="bg-transparent border-0 text-lg cursor-pointer text-slate-800">←</button>
+      <span id="loginStep2HeaderTxt">Login via Password</span>
+    </div>
+    <div class="login-box">
+      <div class="rwa-logo-tile"><img id="loginLogo2" src="" class="w-full h-full object-cover hidden"><span id="loginLogoFallback2" class="text-3xl font-black text-blue-700">RWA</span></div>
+      <h1 class="text-2xl font-black text-center text-slate-900">Login to your account!</h1>
+      <p id="loginWelcomeSub" class="text-xs font-semibold text-center text-slate-500 mt-1 mb-6">Welcome</p>
+
+      <div id="loginErrBox" class="hidden mb-3 p-3 rounded-xl bg-rose-100 text-rose-800 text-xs font-extrabold"></div>
+
+      <!-- Password / Token Mode Switch -->
+      <div id="passInputGroup">
+        <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide mb-2">ENTER YOUR PASSWORD</div>
+        <div class="rwa-input-pill mb-2">
+          <span class="text-slate-400">🔒</span>
+          <input id="loginPassInput" type="password" placeholder="Enter Password" onkeydown="if(event.key==='Enter') submitSkyLogin()">
+          <button type="button" onclick="togglePassVisibility()" class="bg-transparent border-0 text-slate-500 cursor-pointer text-base">👁️</button>
+        </div>
+        <div class="flex justify-between items-center mb-4 px-1">
+          <button type="button" onclick="toggleOtpLoginSubmode()" id="btnSwitchOtp" class="text-xs font-extrabold text-blue-700 bg-transparent border-0 cursor-pointer">📲 Login via OTP</button>
+          <button type="button" onclick="openUtilityView('support')" class="text-xs font-extrabold text-blue-700 bg-transparent border-0 cursor-pointer">Forgot Password?</button>
+        </div>
+      </div>
+
+      <div id="otpInputGroup" class="hidden space-y-3 mb-4">
+        <div class="flex gap-2">
+          <div class="rwa-input-pill flex-1"><input id="loginOtpInput" type="tel" maxlength="6" placeholder="Enter 4-Digit OTP"></div>
+          <button type="button" onclick="sendSkyOtp()" id="btnSendOtp" class="px-4 rounded-full bg-slate-900 text-white font-extrabold text-xs border-0 cursor-pointer shrink-0">Send OTP</button>
+        </div>
+        <button type="button" onclick="toggleOtpLoginSubmode()" class="text-xs font-extrabold text-blue-700 bg-transparent border-0 cursor-pointer">🔒 Back to Password Login</button>
+      </div>
+
+      <div id="tokenInputGroup" class="hidden mb-4">
+        <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide mb-2">PASTE JWT TOKEN</div>
+        <textarea id="loginJwtInput" rows="3" placeholder="eyJ0eXAiOiJKV1Qi..." class="w-full p-3 rounded-2xl border border-slate-300 text-xs font-mono outline-none"></textarea>
+      </div>
+
+      <!-- Optional Referral Code (Feature #15) -->
+      <div class="mb-4">
+        <input id="loginRefCode" type="text" placeholder="🎁 Referral Code (Optional — Get Bonus Coins)" class="w-full px-4 py-2.5 rounded-full border border-dashed border-amber-400 bg-amber-50/70 text-xs font-bold text-slate-800 outline-none uppercase">
+      </div>
+
+      <button id="btnFinalLogin" onclick="submitSkyLogin()" class="rwa-btn-blue">Continue</button>
+    </div>
+    <p class="text-[11px] text-center text-slate-500 max-w-xs">By signing in, you agree to our Terms & Conditions & Privacy Policy</p>
+  </div>
+
+  <!-- =========================================================
+       MAIN APP SHELL
+       ========================================================= -->
+  <div class="app-shell">
+
+    <!-- BLUE TOP APP BAR (EXACT SCREENSHOT MATCH) -->
+    <header id="skyTopBar" class="rwa-topbar">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="topMenuOrBackBtn" onclick="handleTopLeftAction()" class="rwa-icon-btn text-xl">☰</button>
+        <div id="topCategoryWrap" class="min-w-0">
+          <select id="examCategorySelect" onchange="onExamCategoryChange(this.value)" class="bg-transparent text-white font-black text-sm outline-none border-0 cursor-pointer max-w-[185px] truncate">
+            <option value="ALL" class="text-slate-900">RWA SSC EXAMS</option>
+          </select>
+        </div>
+        <div id="topScreenTitle" class="hidden font-black text-base truncate">Profile</div>
+      </div>
+
+      <div class="flex items-center gap-0.5 shrink-0">
+        <button onclick="openSearchModal()" class="rwa-icon-btn" title="Global Search">🔍</button>
+        <button onclick="switchSkyView('downloads')" class="rwa-icon-btn" title="Downloads">📥</button>
+        <button onclick="switchSkyView('notifications')" class="rwa-icon-btn" title="Notifications">
+          🔔<span id="topNotifDot" class="rwa-badge-dot">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- SMART APK / WEB-APP INSTALL STRIP -->
+    <div id="apkInstallBar" class="hidden bg-slate-900 text-white px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 min-w-0">
+        <span>📲</span>
+        <span id="apkInstallText" class="font-bold truncate">Fast speed & offline PDFs ke liye RWA Sky App install karein</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <a id="apkInstallLink" href="#" target="_blank" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-black text-[11px] no-underline">Install</a>
+        <button onclick="document.getElementById('apkInstallBar').classList.add('hidden')" class="bg-transparent border-0 text-slate-400 font-black cursor-pointer">✕</button>
+      </div>
+    </div>
+
+    <!-- ==================== VIEW 1: HOME SCREEN (EXACT SCREENSHOT 3 & 7) ==================== -->
+    <main id="viewHome" class="sky-view active p-3.5 space-y-3.5">
+      <!-- Greeting + Coin Balance + Exam Countdown -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h2 class="text-lg font-black truncate">Hello, <span id="homeUserName">Student</span></h2>
+          <div id="homeCountdownLine" class="text-[11px] font-extrabold text-blue-700 hidden">🎯 SSC GD 2027 • -- Days Left</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="openUtilityView('refer')" class="px-2.5 py-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black cursor-pointer">🪙 <span id="homeCoinCount">0</span></button>
+          <button onclick="switchSkyView('progress')" class="px-2.5 py-1.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200 text-xs font-black cursor-pointer">🔥 <span id="homeStreakCount">1</span>d</button>
+        </div>
+      </div>
+
+      <!-- AUTO-PRIORITY BANNER CAROUSEL (Feature #11: Newest Course/Test/Admin Banner Always First!) -->
+      <div>
+        <div id="homeBannerCarousel" class="banner-carousel" onclick="onActiveBannerClick()">
+          <div class="w-full h-full flex flex-col items-center justify-center text-white p-4 text-center bg-gradient-to-br from-blue-700 to-indigo-900">
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-black">LIVE</span>
+            <div class="text-xl font-black mt-2">RWA Sky Portal</div>
+            <div class="text-xs opacity-80 mt-1">Courses, Mock Tests & Backup Vault</div>
+          </div>
+        </div>
+        <div id="homeBannerDots" class="banner-dots"></div>
+      </div>
+
+      <!-- CONTINUE LEARNING STRIP (Feature #19) -->
+      <div id="homeContinueStrip" class="hidden sky-card p-3 flex items-center justify-between gap-3 border-l-4 border-blue-600 cursor-pointer" onclick="resumeLastWatchedClass()">
+        <div class="min-w-0">
+          <div class="text-[10px] font-black text-blue-600 uppercase">▶ Continue Learning</div>
+          <div id="continueClassTitle" class="text-xs font-extrabold truncate mt-0.5">Last watched class</div>
+        </div>
+        <span class="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-black text-[11px] shrink-0">Resume</span>
+      </div>
+
+      <!-- EXACT 3-COLUMN 12-TILE RWA HOME GRID -->
+      <div id="homeGridTiles" class="rwa-grid-3">
+        <div class="rwa-tile" data-ft="paid_classes" onclick="switchSkyView('courses')">
+          <div class="rwa-tile-icon">💻</div>
+          <div class="rwa-tile-lbl">Paid Classes</div>
+        </div>
+        <div class="rwa-tile" data-ft="paid_test_series" onclick="switchSkyView('tests')">
+          <div class="rwa-tile-icon">📋</div>
+          <div class="rwa-tile-lbl">Paid Test Series</div>
+        </div>
+        <div class="rwa-tile" data-ft="free_weekly_test" onclick="switchSkyView('tests', 'free')">
+          <div class="rwa-tile-icon">📅</div>
+          <div class="rwa-tile-lbl">Free Weekly Test</div>
+        </div>
+        <div class="rwa-tile" data-ft="books" onclick="openUtilityView('books')">
+          <div class="rwa-tile-icon">📚</div>
+          <div class="rwa-tile-lbl">Books</div>
+        </div>
+        <div class="rwa-tile" data-ft="pdf_notes" onclick="openUtilityView('pdf_notes')">
+          <div class="rwa-tile-icon">📄</div>
+          <div class="rwa-tile-lbl">PDF Class Notes</div>
+        </div>
+        <div class="rwa-tile" onclick="switchSkyView('progress')">
+          <div class="rwa-tile-icon">📊</div>
+          <div class="rwa-tile-lbl">Progress Report</div>
+        </div>
+        <div class="rwa-tile" data-ft="syllabus_pyq" onclick="openUtilityView('syllabus')">
+          <div class="rwa-tile-icon">📝</div>
+          <div class="rwa-tile-lbl">Syllabus Previous</div>
+        </div>
+        <div class="rwa-tile" data-ft="create_test" onclick="openUtilityView('create_test')">
+          <div class="rwa-tile-icon">✍️</div>
+          <div class="rwa-tile-lbl">Create Test</div>
+        </div>
+        <div class="rwa-tile" data-ft="daily_quiz" onclick="openUtilityView('daily_quiz')">
+          <div class="rwa-tile-icon">⏱️</div>
+          <div class="rwa-tile-lbl">Daily Quiz</div>
+        </div>
+        <div class="rwa-tile" data-ft="saved_questions" onclick="openUtilityView('bookmarks')">
+          <div class="rwa-tile-icon">🔖</div>
+          <div class="rwa-tile-lbl">Saved Question</div>
+        </div>
+        <div class="rwa-tile" data-ft="new_vacancy" onclick="openUtilityView('vacancies')">
+          <div class="rwa-tile-icon">💼</div>
+          <div class="rwa-tile-lbl">New Vacancy</div>
+        </div>
+        <div class="rwa-tile" data-ft="join_us" onclick="openUtilityView('join_us')">
+          <div class="rwa-tile-icon">🌐</div>
+          <div class="rwa-tile-lbl">Join Us</div>
+        </div>
+      </div>
+
+      <!-- SCORE & RANK CALCULATOR FULL-WIDTH CARD (EXACT SCREENSHOT 7 MATCH) -->
+      <div data-ft="rank_calculator" onclick="openUtilityView('calculator')" class="sky-card p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition">
+        <div class="text-3xl">🏆</div>
+        <div class="font-black text-base">Score & Rank Calculator</div>
+      </div>
+
+      <!-- QUICK DESK ROW (Help Support, Required Desk, Reviews, Flashcards, Refer) -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button data-ft="help_support" onclick="openUtilityView('support')" class="sky-card p-3 flex items-center gap-2.5 text-left cursor-pointer border-0">
+          <span class="text-xl">🆘</span>
+          <div><div class="font-black text-xs">Help & Support</div><div class="text-[10px] text-slate-500">Complaints & Replies</div></div>
+        </button>
+        <button data-ft="course_requests" onclick="openUtilityView('requests')" class="sky-card p-3 flex items-center gap-2.5 text-left cursor-pointer border-0">
+          <span class="text-xl">📩</span>
+          <div><div class="font-black text-xs">Course / Test Request</div><div class="text-[10px] text-slate-500">Ask Developer</div></div>
+        </button>
+        <button data-ft="reviews" onclick="openUtilityView('reviews')" class="sky-card p-3 flex items-center gap-2.5 text-left cursor-pointer border-0">
+          <span class="text-xl">⭐</span>
+          <div><div class="font-black text-xs">Reviews & Suggestions</div><div class="text-[10px] text-slate-500">Rate & Suggest</div></div>
+        </button>
+        <button data-ft="flashcards" onclick="openUtilityView('flashcards')" class="sky-card p-3 flex items-center gap-2.5 text-left cursor-pointer border-0">
+          <span class="text-xl">🃏</span>
+          <div><div class="font-black text-xs">Quick Flashcards</div><div class="text-[10px] text-slate-500">Formula & GK Cards</div></div>
+        </button>
+      </div>
+    </main>
+
+    <!-- ==================== VIEW 2: PAID CLASSES (VAULT + LIVE SERVER + TREE + 3-STATE) ==================== -->
+    <section id="viewCourses" class="sky-view p-3.5 space-y-3">
+      <div id="coursesSubHeader" class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="coursesCrumb" class="text-[10px] font-black uppercase text-blue-600">Vault + Live Server</div>
+          <h2 id="coursesHeading" class="text-lg font-black truncate">Paid Classes</h2>
+        </div>
+        <button id="coursesBackBtn" onclick="coursesGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
+      </div>
+      <!-- Revision / Status Filter (shown on lectures view) -->
+      <div id="lectureStatusFilters" class="hidden flex gap-1.5 overflow-x-auto pb-1">
+        <button onclick="filterLecturesByStatus('all', this)" class="status-pill-btn st-done">All</button>
+        <button onclick="filterLecturesByStatus('not_complete', this)" class="status-pill-btn st-not">Not Complete</button>
+        <button onclick="filterLecturesByStatus('completed', this)" class="status-pill-btn st-not">✅ Completed</button>
+        <button onclick="filterLecturesByStatus('revision', this)" class="status-pill-btn st-not">🔁 Revision</button>
+      </div>
+      <div id="coursesComboStrip" class="hidden space-y-2"></div>
+      <div id="coursesListBody" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== VIEW 3: PAID TEST SERIES (LIVE + MONGODB BACKUP FALLBACK) ==================== -->
+    <section id="viewTests" class="sky-view p-3.5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="testsCrumb" class="text-[10px] font-black uppercase text-indigo-600">Live + MongoDB Backup</div>
+          <h2 id="testsHeading" class="text-lg font-black truncate">Paid Test Series</h2>
+        </div>
+        <button id="testsBackBtn" onclick="testsGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
+      </div>
+      <div id="testsSourceBanner" class="hidden p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-900"></div>
+      <div id="testsListBody" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== VIEW 4: PROGRESS REPORT (EXACT DARK NAVY SCREENSHOTS 8-13) ==================== -->
+    <section id="viewProgress" class="sky-view p-0">
+      <div class="progress-navy-wrap">
+        <!-- Dark Profile Header -->
+        <div class="px-4 pt-4 pb-0 bg-gradient-to-b from-slate-800/70 to-transparent">
+          <div class="flex items-center gap-3.5 mb-4">
+            <div class="relative w-14 h-14 rounded-xl bg-slate-700 border-2 border-slate-500 flex items-center justify-center text-2xl font-black text-white">
+              <span id="progAvatarChar">R</span>
+              <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white"></span>
+            </div>
+            <div class="min-w-0">
+              <div id="progUserName" class="font-black text-base uppercase truncate">STUDENT</div>
+              <div id="progUserPhone" class="text-xs font-bold text-slate-300">--</div>
+              <div id="progLastLogin" class="text-[11px] text-slate-400 mt-0.5">Last login: --</div>
+            </div>
+          </div>
+
+          <!-- 3 Exact Tabs: Overview | Analytics | Courses -->
+          <div class="flex items-center gap-2">
+            <button onclick="switchProgressTab('overview')" data-ptab="overview" class="prog-tab-btn active">🌐 Overview</button>
+            <button onclick="switchProgressTab('analytics')" data-ptab="analytics" class="prog-tab-btn">📊 Engagement</button>
+            <button onclick="switchProgressTab('courses')" data-ptab="courses" class="prog-tab-btn">📖 Courses & Tests</button>
+          </div>
+        </div>
+
+        <div class="p-3.5 space-y-3.5">
+          <!-- 2x2 Summary Stat Cards -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="prog-stat-card">
+              <div class="w-10 h-10 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center mx-auto text-lg">🎥</div>
+              <div class="text-[10px] font-black text-slate-500 uppercase mt-2">VIDEOS WATCHED</div>
+              <div id="progVideosCount" class="text-2xl font-black text-blue-700 mt-0.5">0</div>
+              <div class="text-[10px] text-slate-400 font-semibold">Total activity</div>
+            </div>
+            <div class="prog-stat-card">
+              <div class="w-10 h-10 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center mx-auto text-lg">🕒</div>
+              <div class="text-[10px] font-black text-slate-500 uppercase mt-2">WATCH DURATION</div>
+              <div id="progWatchDuration" class="text-2xl font-black text-blue-700 mt-0.5">00:00:00</div>
+              <div class="text-[10px] text-slate-400 font-semibold">Total watched time</div>
+            </div>
+            <div class="prog-stat-card">
+              <div class="w-10 h-10 rounded-full bg-orange-100 text-orange-700 flex items-center justify-center mx-auto text-lg">📝</div>
+              <div class="text-[10px] font-black text-slate-500 uppercase mt-2">TESTS ATTEMPTED</div>
+              <div id="progTestsCount" class="text-2xl font-black text-blue-700 mt-0.5">0</div>
+              <div class="text-[10px] text-slate-400 font-semibold">Total attempts</div>
+            </div>
+            <div class="prog-stat-card">
+              <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto text-lg">❓</div>
+              <div class="text-[10px] font-black text-slate-500 uppercase mt-2">QUIZZES DONE</div>
+              <div id="progQuizzesCount" class="text-2xl font-black text-blue-700 mt-0.5">0</div>
+              <div class="text-[10px] text-slate-400 font-semibold">Total quizzes</div>
+            </div>
+          </div>
+
+          <!-- Progress Dynamic Tab Panels -->
+          <div id="progPanelOverview" class="space-y-3.5">
+            <div class="bg-white text-slate-900 rounded-2xl p-4 shadow-lg">
+              <div class="flex justify-between items-center mb-3">
+                <div class="font-black text-sm">USER ENGAGEMENT</div>
+                <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">Past 30 Days</span>
+              </div>
+              <div id="progEngagementChart" class="min-h-[120px] flex items-end gap-1 overflow-x-auto pt-2"></div>
+            </div>
+
+            <div class="bg-white text-slate-900 rounded-2xl p-4 shadow-lg">
+              <div class="font-black text-sm mb-2">COURSE COMPLETION</div>
+              <div id="progDonutRing" class="donut-ring"><div id="progDonutPct" class="donut-hole">0%</div></div>
+              <div id="progRevisionSummary" class="text-center text-xs font-bold text-orange-600 mt-1"></div>
+            </div>
+          </div>
+
+          <div id="progPanelCourses" class="hidden space-y-3.5">
+            <div class="bg-white text-slate-900 rounded-2xl p-4 shadow-lg">
+              <div class="flex justify-between items-center mb-3">
+                <div class="font-black text-sm">ENROLLED COURSES</div>
+                <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">by completion</span>
+              </div>
+              <div id="progEnrolledCoursesList" class="space-y-3"></div>
+            </div>
+
+            <div class="bg-white text-slate-900 rounded-2xl p-4 shadow-lg">
+              <div class="font-black text-sm mb-3">TEST SERIES PROGRESS</div>
+              <div id="progEnrolledTestsList" class="space-y-3"></div>
+            </div>
+
+            <div class="bg-white text-slate-900 rounded-2xl p-4 shadow-lg">
+              <div class="font-black text-sm mb-3">RECENT SCORECARDS</div>
+              <div id="progScorecardsList" class="space-y-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: NOTIFICATIONS FEED (EXACT SCREENSHOT 6 + DEEP LINKS) ==================== -->
+    <section id="viewNotifications" class="sky-view p-3.5 space-y-3">
+      <div id="notificationsListBody" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== VIEW 6: DOWNLOADS HUB (EXACT SCREENSHOT 7) ==================== -->
+    <section id="viewDownloads" class="sky-view p-3.5 space-y-3">
+      <div class="flex items-center gap-2">
+        <button id="dlTabVideos" onclick="switchDownloadsTab('videos')" class="px-4 py-2 rounded-xl bg-blue-700 text-white font-extrabold text-xs border-0 cursor-pointer">Videos</button>
+        <button id="dlTabPdfs" onclick="switchDownloadsTab('pdfs')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-extrabold text-xs cursor-pointer">PDFs</button>
+      </div>
+      <div id="downloadsListBody" class="flex-1 flex flex-col"></div>
+    </section>
+
+    <!-- ==================== VIEW 7: PROFILE SCREEN (EXACT SCREENSHOT 4 & 5 MATCH) ==================== -->
+    <section id="viewProfile" class="sky-view p-3.5 space-y-3.5">
+      <div class="text-center pt-2">
+        <div class="relative w-24 h-24 rounded-full bg-slate-200 mx-auto flex items-center justify-center text-4xl text-slate-500 font-black">
+          <span id="profAvatarChar">👤</span>
+          <button onclick="openEditProfileModal()" class="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-slate-900 text-white text-xs border-2 border-white cursor-pointer">✏️</button>
+        </div>
+        <h3 id="profTopName" class="font-black text-base mt-2.5">Student</h3>
+      </div>
+
+      <!-- Coin Wallet Quick Strip -->
+      <div onclick="openUtilityView('refer')" class="sky-card p-3.5 flex items-center justify-between cursor-pointer bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200">
+        <div>
+          <div class="text-[11px] font-black text-amber-800 uppercase">🪙 My Refer & Coin Wallet</div>
+          <div class="text-lg font-black text-slate-900"><span id="profCoinsVal">0</span> Coins <span class="text-xs font-bold text-slate-500">(Use on Purchase)</span></div>
+        </div>
+        <span class="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs">Open →</span>
+      </div>
+
+      <!-- Personal Details -->
+      <div class="sky-card p-4 space-y-3">
+        <div class="font-black text-sm flex items-center gap-2 border-b border-slate-100 pb-2">👤 Personal Details</div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">👤 Full Name</span><b id="profFullName">--</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">📞 Phone Number</span><b id="profPhone">--</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">✉️ Email</span><b id="profEmail" class="truncate max-w-[190px]">--</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">🔒 Login Mode</span><b id="profLoginMode">Active Session</b></div>
+      </div>
+
+      <!-- Other Details -->
+      <div class="sky-card p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+          <div class="font-black text-sm flex items-center gap-2">ℹ️ Other Details</div>
+          <button onclick="openEditProfileModal()" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-extrabold text-[11px] border-0 cursor-pointer">✏️ Update Details</button>
+        </div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">🗺️ State</span><b id="profState">--</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">📍 City/District</span><b id="profCity">--</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">🏷️ Category</span><b id="profCategory">--</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">⚧ Gender</span><b id="profGender">--</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">🎯 Target Exam</span><b id="profTargetExam">SSC GD</b></div>
+      </div>
+
+      <!-- Logout & Share Box (Exact Screenshot 5 Card) -->
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="confirmSkyLogout()" class="sky-card p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer border-0">
+          <span class="text-xl">🚪</span>
+          <span class="font-extrabold text-sm">Logout</span>
+        </button>
+        <button onclick="shareSkyApp()" class="sky-card p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer border-0">
+          <span class="text-xl">🔗</span>
+          <span class="font-extrabold text-sm">Share App</span>
+        </button>
+      </div>
+
+      <div id="profVersionText" class="text-center text-xs font-semibold text-slate-400 pt-1">version 9.1.0 (910)</div>
+    </section>
+
+    <!-- ==================== VIEW 8: UNIVERSAL UTILITY SCREEN ==================== -->
+    <section id="viewUtility" class="sky-view p-3.5 space-y-3">
+      <div id="utilityBody" class="space-y-3"></div>
+    </section>
+
+    <!-- FLOATING 4-ICON BOTTOM PILL BAR (EXACT SCREENSHOT MATCH) -->
+    <div id="skyBottomBarWrap" class="sky-bottom-pill-wrap">
+      <nav class="sky-bottom-pill">
+        <button onclick="switchSkyView('home')" data-bnav="home" class="pill-tab active" title="Home">🏠</button>
+        <button onclick="switchSkyView('courses')" data-bnav="courses" class="pill-tab" title="Paid Classes">📚</button>
+        <button onclick="switchSkyView('tests')" data-bnav="tests" class="pill-tab" title="Test Series">📝</button>
+        <button onclick="switchSkyView('profile')" data-bnav="profile" class="pill-tab" title="Profile">👤</button>
+      </nav>
+    </div>
+
+  </div><!-- /app-shell -->
+
+  <!-- =========================================================
+       SLIDE-OUT SIDE DRAWER (≡)
+       ========================================================= -->
+  <div id="skyDrawerBackdrop" class="drawer-backdrop" onclick="if(event.target===this) toggleSideDrawer(false)">
+    <aside class="drawer-panel">
+      <div class="p-5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white">
+        <div class="flex items-center justify-between mb-3">
+          <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center font-black text-xl" id="drawerAvatarChar">R</div>
+          <button onclick="toggleSideDrawer(false)" class="bg-transparent border-0 text-white text-xl cursor-pointer">✕</button>
+        </div>
+        <div id="drawerUserName" class="font-black text-base truncate">Student</div>
+        <div id="drawerUserSub" class="text-xs opacity-80 truncate">--</div>
+      </div>
+
+      <div class="p-3 space-y-1 text-sm font-bold flex-1">
+        <button onclick="drawerGo('progress')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📊 My Progress Report</button>
+        <button onclick="drawerGo('courses')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">💻 Paid Classes</button>
+        <button onclick="drawerGo('tests')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📋 Paid Test Series</button>
+        <button onclick="drawerGo('downloads')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📥 Downloads</button>
+        <button onclick="drawerUtil('refer')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🪙 Refer & Earn Coins</button>
+        <button onclick="drawerUtil('bookmarks')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🔖 Bookmarks & Mistake Bank</button>
+        <button onclick="drawerUtil('support')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🆘 Help & Support</button>
+        <button onclick="drawerUtil('requests')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📩 Course / Test Request</button>
+        <button onclick="drawerUtil('reviews')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">⭐ Reviews & Suggestions</button>
+        <button onclick="drawerUtil('join_us')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🌐 Join Us</button>
+        <button onclick="shareSkyApp()" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🔗 Share App</button>
+        <hr class="my-2 border-slate-200">
+        <button onclick="toggleDarkMode()" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🌙 Dark / Light Mode</button>
+        <button onclick="confirmSkyLogout()" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer text-rose-600 flex items-center gap-3">🚪 Logout</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- =========================================================
+       99% TRANSPARENT BORDERLESS VIDEO PLAYER OVERLAY + 3-STATE STATUS
+       ========================================================= -->
+  <div id="skyPlayerOverlay" class="player-overlay">
+    <div class="w-full max-w-4xl mx-auto flex flex-col flex-1">
+      <div id="playerStage" class="relative w-full aspect-video bg-black group select-none">
+        <div id="playerWatermark" class="player-watermark hidden"></div>
+        <video id="skyVideo" playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
+        <iframe id="skyYtFrame" class="hidden w-full h-full border-0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+
+        <!-- Top Transparent Overlay Bar -->
+        <div id="playerTopOverlay" class="absolute top-0 left-0 right-0 p-3 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent z-30">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button onclick="closeSkyPlayer()" class="bg-transparent border-0 text-white text-xl font-black cursor-pointer">←</button>
+            <div id="playerTitleTxt" class="text-xs sm:text-sm font-extrabold truncate">Class Video</div>
+          </div>
+          <button onclick="togglePlayerSettMenu()" class="bg-black/30 border-0 text-white text-sm px-2.5 py-1 rounded-lg cursor-pointer">⚙️ <span id="playerSpdBadge">1x</span></button>
+        </div>
+
+        <!-- Center 99% Transparent Controls -->
+        <div id="playerCenterOverlay" class="absolute inset-0 flex items-center justify-center gap-12 z-20 pointer-events-none">
+          <button onclick="playerSeekDelta(-10)" class="pointer-events-auto bg-black/20 border-0 text-white w-12 h-12 rounded-full text-lg font-black cursor-pointer">⏪</button>
+          <button id="playerPlayPauseBtn" onclick="playerTogglePlay()" class="pointer-events-auto bg-black/30 border-0 text-white w-16 h-16 rounded-full text-2xl font-black cursor-pointer">⏸</button>
+          <button onclick="playerSeekDelta(10)" class="pointer-events-auto bg-black/20 border-0 text-white w-12 h-12 rounded-full text-lg font-black cursor-pointer">⏩</button>
+        </div>
+
+        <!-- Bottom Red Seek Bar -->
+        <div id="playerBottomOverlay" class="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/80 to-transparent z-30 space-y-1">
+          <div class="flex items-center justify-between text-[11px] font-bold">
+            <span id="playerTimeTxt">00:00 / 00:00</span>
+            <button onclick="playerToggleFullscreen()" class="bg-transparent border-0 text-white text-base cursor-pointer">⛶</button>
+          </div>
+          <input id="playerSeekBar" type="range" min="0" max="1000" value="0" oninput="playerSeekToRange(this.value)" class="yt-seek w-full appearance-none bg-transparent cursor-pointer">
+        </div>
+
+        <!-- Speed & Quality Popup -->
+        <div id="playerSettPopup" class="hidden absolute right-3 top-12 z-40 bg-slate-900/95 border border-slate-700 rounded-xl p-3 w-48 space-y-2 text-xs">
+          <div class="font-black text-sky-400">⚡ Playback Speed</div>
+          <div class="flex flex-wrap gap-1">
+            <button onclick="setPlayerSpeed(0.75)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">0.75x</button>
+            <button onclick="setPlayerSpeed(1)" class="px-2 py-1 rounded bg-blue-600 text-white border-0 cursor-pointer">1x</button>
+            <button onclick="setPlayerSpeed(1.25)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">1.25x</button>
+            <button onclick="setPlayerSpeed(1.5)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">1.5x</button>
+            <button onclick="setPlayerSpeed(2)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">2x</button>
+          </div>
+          <div id="playerQualityWrap" class="hidden space-y-1">
+            <div class="font-black text-sky-400 pt-1">🎬 Quality</div>
+            <div id="playerQualityBtns" class="flex flex-wrap gap-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dark Scrollable Action Bar Below Video (3-State Status + PDF + Report Error!) -->
+      <div class="bg-[#121212] px-3 py-3 flex items-center gap-2 overflow-x-auto whitespace-nowrap hide-scrollbar border-b border-slate-800">
+        <!-- 3-State Video Class Status Button (Not Complete -> Completed -> Revision) -->
+        <button id="playerStatusCycleBtn" onclick="cycleActiveLectureStatus()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-extrabold text-xs border border-slate-600 cursor-pointer shrink-0">⭕ Not Complete</button>
+        <button id="playerBtnPdf1" onclick="openInlinePlayerPdf(1)" class="hidden px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs border-0 cursor-pointer shrink-0">📄 View PDF</button>
+        <button id="playerBtnPdf2" onclick="openInlinePlayerPdf(2)" class="hidden px-3.5 py-2 rounded-xl bg-pink-600 text-white font-extrabold text-xs border-0 cursor-pointer shrink-0">📄 PDF 2</button>
+        <button onclick="reportActiveLectureError()" class="px-3.5 py-2 rounded-xl bg-rose-900/80 text-rose-200 font-extrabold text-xs border border-rose-700 cursor-pointer shrink-0">🚩 Report Error</button>
+      </div>
+
+      <!-- Embedded Inline Borderless PDF Viewer -->
+      <div id="inlinePlayerPdfBox" class="hidden relative w-full h-[60vh] bg-slate-900">
+        <button onclick="closeInlinePlayerPdf()" class="absolute top-3 left-3 z-40 px-3 py-1.5 rounded-lg bg-rose-600/80 text-white text-xs font-black border-0 cursor-pointer">✖ Close PDF</button>
+        <iframe id="inlinePlayerPdfFrame" class="w-full h-full border-0" src=""></iframe>
+      </div>
+
+      <!-- Up Next Classes -->
+      <div class="p-3.5 space-y-2.5 flex-1 bg-slate-950">
+        <div class="text-xs font-black text-sky-400 uppercase">⏭️ Up Next in Course</div>
+        <div id="playerUpNextList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN BORDERLESS PDF OVERLAY -->
+  <div id="skyPdfOverlay" class="fixed inset-0 z-[94] bg-black hidden flex-col">
+    <div class="p-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
+      <button onclick="closeFullscreenPdf()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">✖ Close</button>
+      <div id="fullPdfTitle" class="text-xs font-extrabold truncate flex-1 text-center">PDF Viewer</div>
+      <a id="fullPdfRawLink" href="#" target="_blank" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-black text-xs no-underline">⬇ Save</a>
+    </div>
+    <iframe id="fullPdfFrame" class="w-full flex-1 border-0 bg-slate-950" src=""></iframe>
+  </div>
+
+  <!-- =========================================================
+       EXACT INDEX(14).HTML PURCHASE / UNLOCK MODAL (+ REFER COINS!)
+       ========================================================= -->
+  <div id="unlockModal" class="modal-bg">
+    <div class="sky-card max-w-md w-full overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="p-4 bg-gradient-to-r from-rose-500 to-orange-500 text-white flex items-center justify-between">
+        <div class="min-w-0">
+          <div class="text-[10px] font-black uppercase opacity-90">🔒 Unlock Full Access</div>
+          <h3 id="unlockItemName" class="font-black text-base truncate">Premium Series</h3>
+        </div>
+        <button onclick="closeModalById('unlockModal')" class="bg-white/20 border-0 text-white w-8 h-8 rounded-full font-black cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3.5">
+        <!-- Exact Index(14) Price Breakdown Box + Coins Discount -->
+        <div class="price-box">
+          <div class="price-row"><span>Base Price:</span> <b id="chkBasePrice">₹499</b></div>
+          <div class="price-row" style="color:#10b981;"><span>Coupon Discount:</span> <b id="chkCouponDisc">- ₹0</b></div>
+          <div class="price-row" style="color:#d97706;"><span>🪙 Coins Discount:</span> <b id="chkCoinsDisc">- ₹0</b></div>
+          <div class="price-row final"><span>Final Price:</span> <b id="chkFinalPrice">₹499</b></div>
+        </div>
+
+        <!-- Coupon Code Row -->
+        <div class="flex gap-2">
+          <input id="chkCouponInput" type="text" placeholder="Enter Coupon Code" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold uppercase outline-none">
+          <button onclick="applySkyCoupon()" class="px-4 rounded-xl bg-emerald-600 text-white font-extrabold text-xs border-0 cursor-pointer">Apply</button>
+        </div>
+
+        <!-- Refer Coins Apply Box (Feature #15) -->
+        <div id="chkCoinsBox" class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-black text-amber-900">🪙 Use Wallet Coins (<span id="chkAvailCoins">0</span> avail)</div>
+            <div id="chkCoinRuleTxt" class="text-[10px] font-semibold text-amber-700">1 Coin = ₹1</div>
+          </div>
+          <label class="flex items-center gap-1.5 text-xs font-black cursor-pointer">
+            <input id="chkUseCoinsToggle" type="checkbox" onchange="recalcCheckoutPrice()" class="w-4 h-4 accent-amber-600">
+            <span>Apply</span>
+          </label>
+        </div>
+
+        <!-- Exact Index(14) Dual UPI & QR Payment Buttons -->
+        <div id="chkUpiButtonsGroup" class="space-y-2">
+          <button onclick="payViaSkyUPI()" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm border-0 cursor-pointer shadow">📱 Pay Now with UPI App</button>
+          <button onclick="showSkyQrModal()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-extrabold text-sm border-0 cursor-pointer shadow">📷 Show QR Code to Pay</button>
+        </div>
+
+        <!-- 12-Digit UTR Submit -->
+        <div id="chkUtrGroup" class="space-y-2 pt-2 border-t border-slate-200">
+          <div class="text-[11px] font-bold text-center text-slate-600">After payment, enter 12-Digit Reference / UTR No:</div>
+          <input id="chkUtrInput" type="number" placeholder="e.g. 3124xxxxxxxx" class="w-full px-3 py-3 rounded-xl border-2 border-blue-200 text-center font-black tracking-wider text-blue-700 outline-none">
+        </div>
+
+        <button id="chkSubmitBtn" onclick="submitSkyUtrUnlock()" class="rwa-btn-blue">Submit for Verification</button>
+
+        <!-- Activation Code Quick Redeem (Admin.html XXXX-XXXX-XXXX-XXXX) -->
+        <details class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <summary class="font-extrabold cursor-pointer text-indigo-700">🔑 Have an Activation Code? Redeem Here</summary>
+          <div class="flex gap-2 mt-2">
+            <input id="chkActCodeInput" type="text" placeholder="XXXX-XXXX-XXXX-XXXX" class="flex-1 px-2.5 py-2 rounded-lg border border-slate-300 font-mono uppercase text-xs">
+            <button onclick="redeemSkyActivationCode()" class="px-3 rounded-lg bg-indigo-600 text-white font-black border-0 cursor-pointer">Unlock</button>
+          </div>
+        </details>
+
+        <!-- Payment Instructions -->
+        <div class="p-3 rounded-xl bg-blue-50 text-xs">
+          <div class="font-black text-blue-900 mb-1">How to Buy?</div>
+          <p id="chkPayInstructions" class="text-[11px] text-slate-600 whitespace-pre-wrap m-0">Loading instructions...</p>
+        </div>
+
+        <!-- Trust Booster: Weekly Toppers & Verified Reviews -->
+        <div id="chkTrustWidget" class="space-y-2 pt-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXACT INDEX(14) QR CODE MODAL -->
+  <div id="qrModal" class="modal-bg">
+    <div class="sky-card max-w-xs w-full p-6 text-center space-y-3">
+      <h3 class="font-black text-base">Scan QR to Pay</h3>
+      <p id="qrInstTxt" class="text-xs text-slate-500">Screenshot lekar kisi bhi UPI app se scan karke pay karein.</p>
+      <div class="bg-white p-2 rounded-2xl inline-block shadow">
+        <img id="skyQrImage" src="" class="w-52 h-52 object-contain">
+      </div>
+      <div id="qrUpiLabelTxt" class="text-[11px] font-mono font-black text-blue-700"></div>
+      <p class="text-[11px] text-rose-600 font-bold">Payment ke baad 12-Digit UTR submit karna na bhoolein.</p>
+      <button onclick="closeModalById('qrModal')" class="w-full py-2.5 rounded-xl bg-slate-200 text-slate-800 font-black text-xs border-0 cursor-pointer">Close</button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       BUILT-IN TCS CBT MOCK TEST ENGINE OVERLAY
+       ========================================================= -->
+  <div id="skyCbtOverlay" class="cbt-overlay">
+    <div id="cbtHeader" class="bg-[#1a237e] text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <button onclick="exitSkyCbt()" class="px-2.5 py-1 rounded-lg bg-white/15 text-white font-black text-xs border-0 cursor-pointer">← Exit</button>
+        <span id="cbtTimerTxt" class="font-mono font-black text-sm">00:60:00</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="toggleCbtLang()" class="px-2 py-1 rounded bg-white/15 text-white text-xs font-black border-0 cursor-pointer">A/अ</button>
+        <button id="cbtBookmarkBtn" onclick="bookmarkActiveCbtQ()" class="px-2 py-1 rounded bg-amber-500 text-white text-xs font-black border-0 cursor-pointer">☆</button>
+        <button onclick="toggleCbtPalette()" class="px-2.5 py-1 rounded bg-white/15 text-white text-sm font-black border-0 cursor-pointer">≡</button>
+      </div>
+    </div>
+    <div id="cbtBody" class="flex-1 overflow-y-auto p-3.5"></div>
+    <div id="cbtFooter" class="hidden bg-white border-t border-slate-200 p-2.5 flex gap-2 shrink-0">
+      <button onclick="cbtPrevQ()" class="px-3 py-2.5 rounded-xl bg-slate-200 font-black text-xs border-0 cursor-pointer">❮</button>
+      <button onclick="cbtMarkReview()" class="flex-1 py-2.5 rounded-xl bg-amber-100 text-amber-900 font-black text-xs border-0 cursor-pointer">Mark</button>
+      <button onclick="cbtSaveNext()" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs border-0 cursor-pointer">Save & Next</button>
+      <button onclick="cbtConfirmSubmit()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">Submit</button>
+    </div>
+    <!-- Palette Drawer -->
+    <div id="cbtPaletteDrawer" class="hidden fixed inset-0 z-50 bg-black/50 flex justify-end" onclick="if(event.target===this) toggleCbtPalette()">
+      <div class="w-72 bg-white h-full p-4 overflow-y-auto space-y-3">
+        <div class="flex justify-between items-center font-black text-sm"><span>Question Palette</span><button onclick="toggleCbtPalette()" class="bg-transparent border-0 text-rose-600 font-black cursor-pointer">✕</button></div>
+        <div id="cbtPaletteGrid" class="grid grid-cols-5 gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GLOBAL SEARCH MODAL -->
+  <div id="searchModal" class="modal-bg items-start pt-14">
+    <div class="sky-card max-w-md w-full p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-black text-sm">🔍 Global Search</h3>
+        <button onclick="closeModalById('searchModal')" class="bg-transparent border-0 text-rose-600 font-black cursor-pointer">✕</button>
+      </div>
+      <input id="globalSearchInput" type="text" oninput="runGlobalSkySearch(this.value)" placeholder="Search batch, test series, PDF, vacancy..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none">
+      <div id="globalSearchResults" class="max-h-72 overflow-y-auto space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- EDIT PROFILE MODAL -->
+  <div id="editProfileModal" class="modal-bg">
+    <div class="sky-card max-w-sm w-full p-5 space-y-3">
+      <div class="flex justify-between items-center"><h3 class="font-black text-base">✏️ Update Profile</h3><button onclick="closeModalById('editProfileModal')" class="bg-transparent border-0 text-rose-600 font-black cursor-pointer">✕</button></div>
+      <input id="epName" type="text" placeholder="Full Name" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+      <input id="epEmail" type="email" placeholder="Email" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+      <div class="grid grid-cols-2 gap-2">
+        <input id="epState" type="text" placeholder="State" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+        <input id="epCity" type="text" placeholder="City / District" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <select id="epCategory" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+          <option value="General">General</option><option value="OBC">OBC</option><option value="EWS">EWS</option><option value="SC">SC</option><option value="ST">ST</option>
+        </select>
+        <select id="epGender" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+          <option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+        </select>
+      </div>
+      <input id="epTargetExam" type="text" placeholder="Target Exam (e.g. SSC GD 2027)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+      <button onclick="saveProfileEdits()" class="rwa-btn-blue text-sm">💾 Save Details</button>
+    </div>
+  </div>
+
+  <!-- GENERIC ALERT / CONFIRM MODAL -->
+  <div id="skyAlertModal" class="modal-bg">
+    <div class="sky-card max-w-xs w-full p-5 text-center space-y-3">
+      <h3 id="skyAlertTitle" class="font-black text-base">Notice</h3>
+      <div id="skyAlertMsg" class="text-xs text-slate-600 font-semibold leading-relaxed"></div>
+      <div id="skyAlertBtns" class="flex gap-2 pt-1">
+        <button onclick="closeModalById('skyAlertModal')" class="rwa-btn-blue text-xs py-2.5">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="sky-portal.js"></script>
+</body>
+</html>
