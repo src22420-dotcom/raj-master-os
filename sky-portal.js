@@ -458,7 +458,6 @@ window.submitSkyLogin = async function() {
       if (pass.startsWith("eyJ")) {
         token = pass; uid = decodeJwtUid(token) || idVal; name = `Student #${uid}`;
       } else {
-        // Try Live RWA Server Login first, then Portal Local Auth fallback
         let liveOk = false;
         try {
           const fd = new URLSearchParams({ email: idVal, phone: idVal, username: idVal, password: pass, devicetoken: "", mydeviceid: "" });
@@ -479,7 +478,6 @@ window.submitSkyLogin = async function() {
         } catch {}
 
         if (!liveOk) {
-          // Portal Account Mode (allows non-RWA / coaching-only students to login cleanly)
           uid = idVal.replace(/\s+/g, "").toLowerCase();
           name = idVal.includes("@") ? idVal.split("@")[0] : `Student ${idVal.slice(-4)}`;
           email = idVal.includes("@") ? idVal : "";
@@ -488,7 +486,6 @@ window.submitSkyLogin = async function() {
       }
     }
 
-    // Register Session + Wallet + Referral Coins on Backend
     const reg = await skyApi(`/api/v1/sky/${SKY.slug}/session-register`, "POST", {
       user_id: uid, name, phone, device_id: getDeviceId(),
       device_info: navigator.userAgent.slice(0, 80), referred_by: refCode
@@ -502,7 +499,6 @@ window.submitSkyLogin = async function() {
     };
     if (reg.ok && reg.data.wallet) SKY.wallet = reg.data.wallet;
 
-    // Pull saved profile details if any
     const profRes = await skyApi(`/api/v1/sky/${SKY.slug}/profile?user_id=${encodeURIComponent(uid)}`);
     if (profRes.ok && profRes.data.profile && profRes.data.profile.name) {
       SKY.user = { ...SKY.user, ...profRes.data.profile, token };
@@ -556,7 +552,6 @@ function refreshUserUiHeaders() {
   document.getElementById("drawerAvatarChar").textContent = initial;
   document.getElementById("drawerUserName").textContent = u.name || "Guest User";
   document.getElementById("drawerUserSub").textContent = u.phone || u.email || "Login for full sync";
-  // Profile screen
   document.getElementById("profAvatarChar").textContent = initial;
   document.getElementById("profTopName").textContent = u.name || "Guest";
   document.getElementById("profFullName").textContent = u.name || "--";
@@ -569,7 +564,6 @@ function refreshUserUiHeaders() {
   document.getElementById("profGender").textContent = u.gender || "--";
   document.getElementById("profTargetExam").textContent = u.target_exam || "SSC GD";
   document.getElementById("profCoinsVal").textContent = SKY.wallet.coins || 0;
-  // Continue Learning Strip
   try {
     const last = JSON.parse(localStorage.getItem("rwa_sky_last_watched") || "null");
     const strip = document.getElementById("homeContinueStrip");
@@ -618,7 +612,6 @@ window.switchSkyView = function(view, subArg = null) {
   document.querySelectorAll(".sky-view").forEach(el => el.classList.remove("active"));
   document.getElementById(meta.id)?.classList.add("active");
 
-  // Top bar mode (Hamburger + Category dropdown on Home, Back Arrow + Title on inner screens)
   const leftBtn = document.getElementById("topMenuOrBackBtn");
   const catWrap = document.getElementById("topCategoryWrap");
   const titleEl = document.getElementById("topScreenTitle");
@@ -638,7 +631,6 @@ window.switchSkyView = function(view, subArg = null) {
     titleEl.classList.remove("hidden");
   }
 
-  // Bottom pill active state
   document.querySelectorAll(".pill-tab").forEach(b => b.classList.toggle("active", b.dataset.bnav === meta.pill));
   window.scrollTo(0, 0);
 
@@ -787,7 +779,6 @@ async function loadCoursesList() {
   SKY.coursesCache = res.data.courses || [];
   SKY.combosCache = res.data.combos || [];
 
-  // Render Combo Offers if Admin created any
   const comboStrip = document.getElementById("coursesComboStrip");
   if (SKY.combosCache.length) {
     comboStrip.classList.remove("hidden");
@@ -878,7 +869,6 @@ window.openCourseByIdx = async function(idx) {
   const res = await skyApi(`/api/v1/sky/${SKY.slug}/vault-course/${encodeURIComponent(c.course_id)}/tree`);
   let tree = (res.ok && res.data) ? res.data : { subjects: [], topics: [], lectures: [] };
 
-  // Fallback to Live RWA API if Vault tree is empty and user has RWA token
   if (!tree.subjects.length && !tree.lectures.length && SKY.user && SKY.user.token) {
     try {
       const r = await fetch(`${RWA_LIVE_API}/get/allsubjectfrmlivecourseclass?courseid=${encodeURIComponent(c.course_id)}&start=-1`, {
@@ -958,7 +948,7 @@ window.openCourseTopic = async function(topId, topName, isLive = false) {
       const j = await r.json();
       lecs = (j.data || []).map((l, i) => ({
         lecture_id: String(l.id || i),
-        seq_code: String(i + 1).zfill ? String(i + 1) : String(i + 1).padStart(3, "0"),
+        seq_code: String(i + 1).padStart(3, "0"),
         title: l.Title || `Class #${i + 1}`,
         date_and_time: l.date_and_time || "",
         thumbnail: l.thumbnail || "",
@@ -1189,7 +1179,6 @@ window.openTestSeriesByIdx = async function(idx) {
   const body = document.getElementById("testsListBody");
   body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Fetching Test Folders (Live + MongoDB Backup)...</div>`;
 
-  // Fetch Vault Backup Folders + Live Folders
   const [vRes] = await Promise.all([skyApi(`/api/v1/sky/${SKY.slug}/vault-test-folders/${encodeURIComponent(s.series_id)}`)]);
   const folders = (vRes.ok && vRes.data.folders) || [];
   SKY.testNav.folders = folders;
@@ -1267,7 +1256,6 @@ function openSkyPlayer(lec, list = [], course = {}) {
   SKY.player.course = course;
   SKY.player.watchTick = 0;
 
-  // Save Continue Learning
   localStorage.setItem("rwa_sky_last_watched", JSON.stringify({ title: lec.title, lec, course, ts: Date.now() }));
   refreshUserUiHeaders();
 
@@ -1275,7 +1263,6 @@ function openSkyPlayer(lec, list = [], course = {}) {
   ov.classList.add("show");
   document.getElementById("playerTitleTxt").textContent = lec.title || "Class Video";
 
-  // Floating User Security Watermark (#18)
   const wm = document.getElementById("playerWatermark");
   const wmOn = !(SKY.boot && SKY.boot.security && SKY.boot.security.watermark_enabled === false);
   if (wm && wmOn && SKY.user) {
@@ -1283,15 +1270,12 @@ function openSkyPlayer(lec, list = [], course = {}) {
     wm.classList.remove("hidden");
   } else if (wm) wm.classList.add("hidden");
 
-  // Update 3-State Status Button
   updatePlayerStatusBtn();
 
-  // PDF buttons
   document.getElementById("playerBtnPdf1").classList.toggle("hidden", !lec.pdf1_url);
   document.getElementById("playerBtnPdf2").classList.toggle("hidden", !lec.pdf2_url);
   closeInlinePlayerPdf();
 
-  // Up Next list
   const upList = document.getElementById("playerUpNextList");
   const curIdx = list.findIndex(x => x.lecture_id === lec.lecture_id);
   const nextItems = curIdx >= 0 ? list.slice(curIdx + 1, curIdx + 12) : [];
@@ -1301,7 +1285,6 @@ function openSkyPlayer(lec, list = [], course = {}) {
       <span class="text-xs font-black text-blue-400">▶</span>
     </div>`).join("") : `<div class="text-xs text-slate-500 text-center py-4">Yeh is topic ki aakhri class hai.</div>`;
 
-  // Load Video Source (YouTube OR HLS/MP4)
   stopSkyVideoMedia();
   const src = String(lec.stream_source || "").trim();
   const v = document.getElementById("skyVideo");
@@ -1346,7 +1329,6 @@ function openSkyPlayer(lec, list = [], course = {}) {
     skyToast("⚠️ Is class ka video link missing hai — 'Report Error' dabayein.", "warning");
   }
 
-  // Watch Time Progress Sync (every 15s)
   if (SKY.player.saveInterval) clearInterval(SKY.player.saveInterval);
   SKY.player.saveInterval = setInterval(() => {
     if (!SKY.user || !SKY.player.lec) return;
@@ -1441,7 +1423,6 @@ window.closeInlinePlayerPdf = function() {
   document.getElementById("inlinePlayerPdfBox").classList.add("hidden");
 };
 
-// Feature #20: 1-Tap Report Error from Player directly to Help Support (#5)!
 window.reportActiveLectureError = async function() {
   if (!requireLoginPrompt("Report Error")) return;
   const lec = SKY.player.lec || {};
@@ -1458,7 +1439,6 @@ window.reportActiveLectureError = async function() {
   if (res.ok) skyToast("🚩 Report sent to Admin! Reply Help Support mein dikhega.", "success");
 };
 
-// Video Element Listeners
 (function bindSkyVideoEvents() {
   const v = document.getElementById("skyVideo");
   if (!v) return;
@@ -1506,7 +1486,6 @@ window.openUnlockModal = async function(item) {
   document.getElementById("chkActCodeInput").value = "";
   document.getElementById("chkUseCoinsToggle").checked = false;
 
-  // Restore 5-min saved coupon if matching item (Exact index(14) behavior!)
   try {
     const saved = JSON.parse(localStorage.getItem("rwa_sky_saved_coupon") || "null");
     if (saved && (Date.now() - saved.ts < 300000) && saved.item_id === item.item_id) {
@@ -1675,14 +1654,12 @@ async function loadProgressReport() {
   document.getElementById("progQuizzesCount").textContent = s.quizzes_done || 0;
   document.getElementById("homeStreakCount").textContent = s.streak_days || 1;
 
-  // Donut Chart
   const pct = Number(s.overall_course_pct || 0);
   const deg = Math.round((pct / 100) * 360);
   document.getElementById("progDonutRing").style.background = `conic-gradient(#1d4ed8 0deg ${deg}deg, #e2e8f0 ${deg}deg 360deg)`;
   document.getElementById("progDonutPct").textContent = `${pct}%`;
   document.getElementById("progRevisionSummary").textContent = s.revision_count ? `🔁 ${s.revision_count} Classes marked for Revision` : "";
 
-  // 30-Day Engagement Bar Graph
   const eng = d.engagement_30d || [];
   const hasAct = eng.some(x => x.minutes > 0);
   const chart = document.getElementById("progEngagementChart");
@@ -1696,7 +1673,6 @@ async function loadProgressReport() {
     }).join("");
   }
 
-  // Enrolled Courses List (Exact Screenshot 11-12 layout)
   const cList = document.getElementById("progEnrolledCoursesList");
   const ec = d.enrolled_courses || [];
   cList.innerHTML = ec.length ? ec.map(c => `
@@ -1713,7 +1689,6 @@ async function loadProgressReport() {
       <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 font-black text-xs shrink-0">${c.completion_pct}%</span>
     </div>`).join("") : `<div class="text-center py-4 text-xs text-slate-400 font-bold">No courses started yet.</div>`;
 
-  // Test Series Progress List (Feature #4)
   const tList = document.getElementById("progEnrolledTestsList");
   const et = d.enrolled_test_series || [];
   tList.innerHTML = et.length ? et.map(t => `
@@ -1730,7 +1705,6 @@ async function loadProgressReport() {
       <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-black text-xs shrink-0">${t.completion_pct}%</span>
     </div>`).join("") : `<div class="text-center py-6 text-slate-400"><div class="text-3xl mb-1">📄</div><div class="text-xs font-bold">No test series attempted yet</div></div>`;
 
-  // Recent Scorecards
   const scList = document.getElementById("progScorecardsList");
   const scs = d.recent_scorecards || [];
   scList.innerHTML = scs.length ? scs.map(sc => `
@@ -1997,7 +1971,6 @@ async function submitSkyCbt() {
   const acc = (corr + wrong) > 0 ? Math.round((corr / (corr + wrong)) * 100) : 0;
   c.lastRes = { score, maxM, corr, wrong, skip, acc };
 
-  // Sync Test Progress + Auto-Save Wrong Answers to Mistake Bank!
   if (SKY.user) {
     skyApi(`/api/v1/sky/${SKY.slug}/progress`, "POST", { user_id: SKY.user.user_id, kind: "test" }).catch(() => {});
     wrongQs.slice(0, 20).forEach(wq => {
@@ -2047,7 +2020,6 @@ async function submitSkyCbt() {
     </div>`;
 }
 
-// Growth Feature #1: 1-Tap Branded Shareable Scorecard PNG (WhatsApp Status Viral Loop!)
 window.shareSkyScorecardPng = function() {
   const r = SKY.cbt.lastRes;
   if (!r) return;
@@ -2087,15 +2059,14 @@ window.exitSkyCbt = function() {
 
 // =========================================================================
 // 13. ALL UTILITY SCREENS (JOIN US, SUPPORT, REQUESTS, REVIEWS, BOOKMARKS,
-//     REFER & COINS, DAILY QUIZ + CHALLENGE, CREATE TEST, CALCULATOR, HUB)
+//     REFER & COINS, CREATE TEST, CALCULATOR, FLASHCARDS, PDF CLASS NOTES)
 // =========================================================================
 window.openUtilityView = async function(kind) {
   const titles = {
     join_us: "Join Us", support: "Help & Support", requests: "Course / Test Request",
     reviews: "Reviews & Suggestions", bookmarks: "Saved Questions & Mistakes",
-    refer: "Refer & Earn Coins", daily_quiz: "Daily Quiz", create_test: "Create Practice Test",
+    refer: "Refer & Earn Coins", create_test: "Create Practice Test",
     calculator: "Score & Rank Calculator", flashcards: "Quick Revision Flashcards",
-    vacancies: "New Vacancy Alerts", syllabus: "Syllabus & PYQs", books: "Books & E-Books",
     pdf_notes: "PDF Class Notes", legal: "Terms & Privacy Policy"
   };
   VIEW_META.utility.title = titles[kind] || "RWA Sky";
@@ -2109,11 +2080,10 @@ window.openUtilityView = async function(kind) {
   else if (kind === "reviews") await renderUtilReviews(box);
   else if (kind === "bookmarks") await renderUtilBookmarks(box);
   else if (kind === "refer") await renderUtilReferWallet(box);
-  else if (kind === "daily_quiz") await renderUtilDailyQuiz(box);
   else if (kind === "create_test") await renderUtilCreateTest(box);
   else if (kind === "calculator") renderUtilRankCalculator(box);
   else if (kind === "flashcards") await renderUtilFlashcards(box);
-  else if (["vacancies", "syllabus", "books", "pdf_notes"].includes(kind)) await renderUtilHubList(box, kind);
+  else if (kind === "pdf_notes") await renderUtilHubList(box, kind);
   else if (kind === "legal") box.innerHTML = `<div class="sky-card p-5 text-xs space-y-2"><h3 class="font-black text-base">Terms & Privacy Policy</h3><p class="text-slate-600 leading-relaxed">Yeh educational portal study materials, mock tests aur progress tracking ke liye hai. Account sharing ya unauthorized redistribution par account suspend kiya ja sakta hai.</p></div>`;
 };
 
@@ -2124,7 +2094,7 @@ function renderUtilJoinUs(box) {
     <div class="sky-card p-4 text-center space-y-1">
       <div class="text-3xl">🌐</div>
       <div class="font-black text-base">Join Our Official Channels</div>
-      <div class="text-xs text-slate-500">Free PDFs, Live Classes, Vacancy Updates & Backup Links</div>
+      <div class="text-xs text-slate-500">Free PDFs, Live Classes & Backup Links</div>
     </div>
     <div class="space-y-2.5">
       ${links.length ? links.map(l => `
@@ -2182,7 +2152,7 @@ async function renderUtilRequests(box) {
     <div class="sky-card p-4 space-y-2.5">
       <div class="font-black text-sm">📩 Request New Course or Test Series</div>
       <select id="reqType" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
-        <option value="course">🎓 New Course / Batch</option><option value="test_series">📝 New Test Series</option><option value="notes">📄 PDF Notes / PYQ</option>
+        <option value="course">🎓 New Course / Batch</option><option value="test_series">📝 New Test Series</option><option value="notes">📄 PDF Notes</option>
       </select>
       <input id="reqTitle" type="text" placeholder="Course / Exam Name (e.g. UP Police Constable 2026)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
       <textarea id="reqDet" rows="2" placeholder="Extra details (Coaching / Teacher / Batch name)..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold"></textarea>
@@ -2310,51 +2280,6 @@ async function renderUtilReferWallet(box) {
     </div>`;
 }
 
-// Daily Quiz + Viral "Challenge a Friend" Link (Growth Feature #3)
-async function renderUtilDailyQuiz(box) {
-  const res = await skyApi(`/api/v1/sky/${SKY.slug}/hub/daily_quiz`);
-  const items = (res.ok && res.data.items) || [];
-  const defaultQs = [
-    { q: "भारत के संविधान का अनुच्छेद 32 किससे संबंधित है?", opts: ["समानता का अधिकार", "संवैधानिक उपचार का अधिकार", "शिक्षा का अधिकार", "संपत्ति का अधिकार"], ans: 1 },
-    { q: "25 और 45 का तृतीय समानुपाती (Third Proportional) क्या होगा?", opts: ["75", "81", "85", "90"], ans: 1 },
-    { q: "सिंधु घाटी सभ्यता का प्रसिद्ध बंदरगाह लोथल किस राज्य में है?", opts: ["राजस्थान", "पंजाब", "गुजरात", "हरियाणा"], ans: 2 }
-  ];
-  const quiz = (items[0] && Array.isArray(items[0].quiz_json) && items[0].quiz_json.length) ? items[0].quiz_json : defaultQs;
-  window._dq = { qs: quiz, idx: 0, score: 0 };
-  drawDailyQuizQ(box);
-}
-function drawDailyQuizQ(box) {
-  const dq = window._dq;
-  if (dq.idx >= dq.qs.length) {
-    if (SKY.user) skyApi(`/api/v1/sky/${SKY.slug}/progress`, "POST", { user_id: SKY.user.user_id, kind: "quiz" }).catch(() => {});
-    const refPart = SKY.wallet.refer_code ? `&ref=${encodeURIComponent(SKY.wallet.refer_code)}` : "";
-    const chMsg = `🔥 Maine RWA Daily Quiz mein ${dq.score}/${dq.qs.length} score kiya! Tum try karo 👉 ${window.location.origin}${window.location.pathname}?u=${encodeURIComponent(SKY.slug)}${refPart}`;
-    box.innerHTML = `
-      <div class="sky-card p-6 text-center space-y-3">
-        <div class="text-5xl">🏆</div>
-        <div class="font-black text-xl">Quiz Completed!</div>
-        <div class="text-3xl font-black text-blue-700">${dq.score} / ${dq.qs.length}</div>
-        <button onclick="openExternalSmart('https://wa.me/?text=${encodeURIComponent(chMsg)}')" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">⚔️ Challenge a Friend on WhatsApp</button>
-        <button onclick="openUtilityView('daily_quiz')" class="w-full py-2.5 rounded-xl bg-slate-200 text-slate-800 font-black text-xs border-0 cursor-pointer">🔄 Play Again</button>
-      </div>`;
-    return;
-  }
-  const q = dq.qs[dq.idx];
-  box.innerHTML = `
-    <div class="sky-card p-4 space-y-3">
-      <div class="flex justify-between text-xs font-black text-blue-700"><span>⚡ Daily Quiz • Q${dq.idx + 1}/${dq.qs.length}</span><span>Score: ${dq.score}</span></div>
-      <div class="font-black text-sm">${esc(q.q)}</div>
-      <div class="space-y-2">${(q.opts || []).map((o, oi) => `<button onclick="ansDailyQuiz(${oi})" class="w-full text-left p-3 rounded-xl bg-slate-50 border border-slate-200 font-bold text-xs cursor-pointer">${["A", "B", "C", "D"][oi]}. ${esc(o)}</button>`).join("")}</div>
-    </div>`;
-}
-window.ansDailyQuiz = function(oi) {
-  const dq = window._dq;
-  if (oi === Number(dq.qs[dq.idx].ans)) { dq.score++; skyToast("✅ Correct!", "success"); }
-  else skyToast("❌ Wrong!", "error");
-  dq.idx++;
-  drawDailyQuizQ(document.getElementById("utilityBody"));
-};
-
 // Create Practice Test
 async function renderUtilCreateTest(box) {
   const res = await skyApi(`/api/v1/sky/${SKY.slug}/create-test-questions?count=5`);
@@ -2435,7 +2360,7 @@ function drawFlashcard(box) {
     </div>`;
 }
 
-// Hub Lists (Vacancies, Syllabus, Books, PDF Class Notes)
+// Hub List (PDF Class Notes)
 async function renderUtilHubList(box, hubType) {
   const res = await skyApi(`/api/v1/sky/${SKY.slug}/hub/${hubType}`);
   const rows = (res.ok && res.data.items) || [];
@@ -2497,7 +2422,6 @@ window.runGlobalSkySearch = function(q) {
   }
   await loadHomeBanners();
 
-  // Handle direct deep-link params (?dl=course:571 or ?dl=test:41288)
   const dl = new URLSearchParams(window.location.search).get("dl");
   if (dl && dl.includes(":")) {
     const [t, v] = dl.split(":", 2);
