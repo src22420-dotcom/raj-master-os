@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>RWA Sky — Master Admin Command Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0b1120; color: #f8fafc; font-family: 'Segoe UI', system-ui, sans-serif; }
+    .card { background: #131c31; border: 1px solid #24324d; border-radius: 18px; padding: 18px; }
+    .inp { width: 100%; background: #0b1120; border: 1px solid #334155; color: #f8fafc; border-radius: 11px; padding: 10px 12px; font-size: 13px; font-weight: 600; outline: none; }
+    .inp:focus { border-color: #3b82f6; }
+    .btn { background: #2563eb; color: #fff; border: 0; border-radius: 11px; padding: 10px 16px; font-weight: 800; font-size: 12.5px; cursor: pointer; }
+    .btn:hover { filter: brightness(1.08); }
+    .btn-green { background: #10b981; }
+    .btn-red { background: #ef4444; }
+    .btn-amber { background: #f59e0b; color: #0f172a; }
+    .btn-purple { background: #7c3aed; }
+    .btn-slate { background: #334155; }
+    .nav-pill { padding: 8px 13px; border-radius: 11px; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .nav-pill.active { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; border-color: transparent; }
+    .tab-sec { display: none; }
+    .tab-sec.active { display: block; animation: fadeIn 0.18s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .list-row { background: #0b1120; border: 1px solid #24324d; border-radius: 13px; padding: 12px 14px; }
+    .toast-box { pointer-events: auto; padding: 11px 14px; border-radius: 12px; color: #fff; font-size: 12px; font-weight: 800; box-shadow: 0 10px 24px rgba(0,0,0,0.4); }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- TOAST STACK -->
+  <div id="toastStack" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- ADMIN LOCK SCREEN -->
+  <div id="authGate" class="fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-4">
+    <div class="card max-w-md w-full space-y-4">
+      <div class="text-center">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-2xl flex items-center justify-center mx-auto shadow-lg">🛡️</div>
+        <h1 class="text-xl font-black mt-3">RWA SKY MASTER ADMIN</h1>
+        <p class="text-xs text-slate-400 mt-1">A-to-Z Portal, Purchase/UTR, Multi-MongoDB & Auto-Notify Control</p>
+      </div>
+      <div class="space-y-2.5">
+        <div>
+          <label class="text-[11px] font-bold text-slate-400">Backend / Cloudflare Edge API URL</label>
+          <input id="authApiUrl" type="text" value="https://rwa.godarark224.workers.dev/edge" class="inp mt-1">
+        </div>
+        <div>
+          <label class="text-[11px] font-bold text-slate-400">Coaching Slug</label>
+          <input id="authSlug" type="text" value="rwa" class="inp mt-1">
+        </div>
+        <div>
+          <label class="text-[11px] font-bold text-slate-400">Admin Master Key (ADMIN_MASTER_KEY)</label>
+          <input id="authKey" type="password" placeholder="Enter Master Key..." onkeydown="if(event.key==='Enter') unlockAdmin()" class="inp mt-1">
+        </div>
+      </div>
+      <div id="authErr" class="hidden p-2.5 rounded-xl bg-rose-950 border border-rose-700 text-rose-200 text-xs font-bold"></div>
+      <button onclick="unlockAdmin()" class="btn w-full py-3 text-sm">🔓 Unlock Admin Panel</button>
+    </div>
+  </div>
+
+  <!-- MAIN ADMIN WORKSPACE -->
+  <div id="adminWorkspace" class="hidden min-h-screen flex flex-col">
+    <!-- TOP HEADER -->
+    <header class="sticky top-0 z-40 bg-[#131c31]/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center font-black">R</div>
+          <div>
+            <div class="font-black text-sm leading-none">RWA SKY MASTER OS</div>
+            <div class="text-[10px] text-emerald-400 font-bold mt-0.5">Scope: <span id="hdrSlug">rwa</span> • Live Connected</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="openPortalBtn" href="sky-portal.html?u=rwa" target="_blank" class="btn btn-green no-underline text-xs py-2">🚀 Open Portal</a>
+          <button onclick="reloadActiveTab()" class="btn btn-slate text-xs py-2">🔄 Sync</button>
+          <button onclick="lockAdmin()" class="btn btn-red text-xs py-2">🔒 Lock</button>
+        </div>
+      </div>
+
+      <!-- NAVIGATION TABS -->
+      <div class="max-w-6xl mx-auto flex gap-2 overflow-x-auto pt-3 pb-0.5">
+        <button onclick="showTab('dashboard')" data-tab="dashboard" class="nav-pill active">📊 Dashboard</button>
+        <button onclick="showTab('purchase')" data-tab="purchase" class="nav-pill">💳 UTR, UPI & Codes</button>
+        <button onclick="showTab('access')" data-tab="access" class="nav-pill">🎓 Paid/Free/Demo</button>
+        <button onclick="showTab('users')" data-tab="users" class="nav-pill">👥 Users & Ban</button>
+        <button onclick="showTab('notify')" data-tab="notify" class="nav-pill">🔔 Notify & Banners</button>
+        <button onclick="showTab('desk')" data-tab="desk" class="nav-pill">🆘 Support/Req/Rev</button>
+        <button onclick="showTab('hub')" data-tab="hub" class="nav-pill">📚 Hub & Quiz</button>
+        <button onclick="showTab('social')" data-tab="social" class="nav-pill">🌐 Join Us & Popup</button>
+        <button onclick="showTab('system')" data-tab="system" class="nav-pill">⚙️ MongoDB & OS</button>
+      </div>
+    </header>
+
+    <main class="max-w-6xl w-full mx-auto p-4 space-y-5 flex-1">
+
+      <!-- ==================== TAB 1: DASHBOARD & REVENUE MINUS ==================== -->
+      <section id="tab_dashboard" class="tab-sec active space-y-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="card text-center border-blue-500/40"><div class="text-xs text-slate-400 font-bold">ACTIVE USERS</div><div id="stUsers" class="text-3xl font-black text-blue-400 mt-1">0</div></div>
+          <div class="card text-center border-emerald-500/40"><div class="text-xs text-slate-400 font-bold">TOTAL REVENUE</div><div id="stRev" class="text-3xl font-black text-emerald-400 mt-1">₹ 0</div></div>
+          <div class="card text-center border-amber-500/40"><div class="text-xs text-slate-400 font-bold">PENDING UTRs</div><div id="stPending" class="text-3xl font-black text-amber-400 mt-1">0</div></div>
+          <div class="card text-center border-purple-500/40"><div class="text-xs text-slate-400 font-bold">UNUSED CODES</div><div id="stCodes" class="text-3xl font-black text-purple-400 mt-1">0</div></div>
+        </div>
+
+        <!-- Exact Admin.html Manual Revenue Minus -->
+        <div class="card space-y-2.5 border-rose-500/30">
+          <h3 class="font-black text-sm text-rose-400">📉 Adjust Total Revenue (Manual Minus)</h3>
+          <p class="text-xs text-slate-400">Refunds ya expenses minus karne ke liye amount dalein. Total Deducted: <b id="stDeducted" class="text-rose-400">₹ 0</b></p>
+          <div class="flex gap-2">
+            <input id="deductAmtInp" type="number" placeholder="Amount to minus (₹)" class="inp flex-1">
+            <button onclick="submitRevenueMinus()" class="btn btn-red shrink-0">Minus (-)</button>
+          </div>
+        </div>
+
+        <!-- Quick Jump Shortcuts -->
+        <div class="card grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button onclick="showTab('purchase')" class="btn btn-green">✅ Approve Pending UTRs</button>
+          <button onclick="showTab('notify')" class="btn btn-amber">🔔 Send Notification</button>
+          <button onclick="showTab('access')" class="btn btn-purple">🎁 Set 5-Class Demo</button>
+          <button onclick="showTab('system')" class="btn btn-slate">🍃 Add MongoDB Vault</button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: EXACT ADMIN.HTML PURCHASE, UTR, DUAL UPI, QR, COUPONS & CODES ==================== -->
+      <section id="tab_purchase" class="tab-sec space-y-5">
+        <!-- Pending UTR Approvals -->
+        <div class="card space-y-3 border-emerald-500/40">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-black text-base text-emerald-400">✅ UTR Payment Approvals (Auto-Unlock + Auto-Notify)</h2>
+              <p class="text-xs text-slate-400">Approve karte hi course/test unlock aur student ko notification chala jayega. Reject par coins auto-refund honge.</p>
+            </div>
+            <div class="flex gap-1.5">
+              <select id="utrStatusFilter" onchange="loadUtrList()" class="inp w-auto py-1.5 text-xs">
+                <option value="Pending">Pending Only</option>
+                <option value="Used">Approved (Used)</option>
+                <option value="Rejected">Rejected</option>
+                <option value="ALL">All Payments</option>
+              </select>
+              <button onclick="loadUtrList()" class="btn btn-slate py-1.5 text-xs">🔄</button>
+            </div>
+          </div>
+          <div id="utrListBox" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Dual UPI Rotation + QR Code + Payment Instructions -->
+        <div class="card space-y-3">
+          <h2 class="font-black text-base text-sky-400">⚙️ Dual UPI Rotation & QR Payment Config</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="text-xs font-bold text-emerald-400">UPI ID 1</label><input id="cfgUpi1" type="text" placeholder="first@ybl" class="inp mt-1"></div>
+            <div><label class="text-xs font-bold text-sky-400">UPI ID 2</label><input id="cfgUpi2" type="text" placeholder="second@ybl" class="inp mt-1"></div>
+            <div><label class="text-xs font-bold text-amber-400">Custom QR Code Image URL (Optional)</label><input id="cfgQrLink" type="text" placeholder="Blank = Auto QR from UPI ID" class="inp mt-1"></div>
+            <div><label class="text-xs font-bold text-slate-300">Rotation Mode</label>
+              <select id="cfgUpiMode" class="inp mt-1">
+                <option value="rotate">Automatic Rotation (UPI 1 ↔ UPI 2)</option>
+                <option value="upi1">Always Use UPI 1</option>
+                <option value="upi2">Always Use UPI 2</option>
+              </select>
+            </div>
+          </div>
+          <div><label class="text-xs font-bold text-slate-300">Merchant Display Name</label><input id="cfgMerchant" type="text" value="RWA Sky Portal" class="inp mt-1"></div>
+          <div><label class="text-xs font-bold text-slate-300">Payment Instructions (How to Buy?)</label><textarea id="cfgPayInst" rows="2" class="inp mt-1"></textarea></div>
+          <button onclick="savePaymentConfig()" class="btn btn-green w-full">💾 Save UPI & QR Settings</button>
+        </div>
+
+        <!-- Discount Coupons & XXXX Activation Codes -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="card space-y-3">
+            <h3 class="font-black text-sm text-amber-400">🎟️ Discount Coupons (% or Flat ₹)</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="cpCode" type="text" placeholder="Code e.g. DIWALI50" class="inp uppercase">
+              <input id="cpDis" type="text" placeholder="50 or 20%" class="inp">
+            </div>
+            <input id="cpTarget" type="text" placeholder="Course/Series ID (or ALL)" value="ALL" class="inp">
+            <button onclick="addCoupon()" class="btn btn-green w-full">➕ Activate Coupon</button>
+            <div id="couponsListBox" class="space-y-2 max-h-56 overflow-y-auto pt-1"></div>
+          </div>
+
+          <div class="card space-y-3">
+            <h3 class="font-black text-sm text-purple-400">🔑 Activation Codes (XXXX-XXXX-XXXX-XXXX)</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="acItemType" class="inp"><option value="course">Course</option><option value="test_series">Test Series</option><option value="combo">Combo</option></select>
+              <input id="acItemId" type="text" placeholder="Course / Series ID" class="inp">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="acExamName" type="text" placeholder="Display Name" class="inp">
+              <input id="acPaidAmt" type="number" placeholder="Paid ₹ (For Revenue)" class="inp">
+            </div>
+            <div class="flex gap-2">
+              <input id="acCodeVal" type="text" placeholder="Click Generate" class="inp font-mono text-center text-sky-400">
+              <button onclick="genCode()" class="btn btn-amber shrink-0">⚡ Gen</button>
+              <button onclick="saveActivationCode()" class="btn shrink-0">💾 Save</button>
+            </div>
+            <div id="codesListBox" class="space-y-2 max-h-56 overflow-y-auto pt-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: PAID / FREE / N-DEMO RULES & COMBOS (Feature #14 & #29) ==================== -->
+      <section id="tab_access" class="tab-sec space-y-5">
+        <div class="card space-y-3 border-indigo-500/40">
+          <h2 class="font-black text-base text-indigo-400">🎓 Set Course / Test Series: Paid, Free or N-Demo Lock</h2>
+          <p class="text-xs text-slate-400">Save karte hi agar Auto-Notify checked hai toh sabhi students ke Notifications mein direct clickable link chala jayega.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select id="arType" class="inp"><option value="course">Course / Batch</option><option value="test_series">Test Series / Exam</option></select>
+            <input id="arId" type="text" placeholder="Course ID / Series ID (e.g. 571)" class="inp">
+            <input id="arTitle" type="text" placeholder="Course / Series Title" class="inp">
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div><label class="text-[10px] text-slate-400 font-bold">Access Mode</label>
+              <select id="arMode" class="inp mt-1"><option value="demo">🎁 N-Demo Free + Paid</option><option value="paid">🔒 Full Paid</option><option value="free">🆓 100% Free</option></select>
+            </div>
+            <div><label class="text-[10px] text-slate-400 font-bold">Free Demo Count</label><input id="arDemo" type="number" value="5" class="inp mt-1"></div>
+            <div><label class="text-[10px] text-slate-400 font-bold">Price (₹)</label><input id="arPrice" type="number" value="499" class="inp mt-1"></div>
+            <div><label class="text-[10px] text-slate-400 font-bold">Validity (Days, 0=Life)</label><input id="arVal" type="number" value="365" class="inp mt-1"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="arFlashLbl" type="text" placeholder="Flash Sale Badge (Optional e.g. 50% OFF TODAY)" class="inp">
+            <input id="arFlashHrs" type="number" placeholder="Flash Sale Duration (Hours, 0=Off)" class="inp">
+          </div>
+          <label class="flex items-center gap-2 text-xs font-bold text-emerald-400 cursor-pointer">
+            <input id="arAutoNotify" type="checkbox" checked class="w-4 h-4 accent-emerald-500">
+            <span>🔔 Auto-send Direct Deep-Link Notification to all users on Save</span>
+          </label>
+          <button onclick="saveAccessRule()" class="btn btn-purple w-full">💾 Save Access Rule & Publish</button>
+          <div id="accessRulesList" class="space-y-2 pt-2"></div>
+        </div>
+
+        <!-- Combo Offers Builder -->
+        <div class="card space-y-3">
+          <h3 class="font-black text-sm text-amber-400">🔥 Combo Offers Builder (Course + Test Series Bundle)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="cmbTitle" type="text" placeholder="Combo Title (e.g. SSC GD Batch + Test Series)" class="inp">
+            <input id="cmbSub" type="text" placeholder="Subtitle (e.g. Save ₹300 Today)" class="inp">
+            <input id="cmbCourses" type="text" placeholder="Course IDs (comma separated e.g. 571,572)" class="inp">
+            <input id="cmbTests" type="text" placeholder="Test Series IDs (comma separated e.g. 708)" class="inp">
+            <input id="cmbPrice" type="number" placeholder="Offer Price (₹)" class="inp">
+            <input id="cmbMrp" type="number" placeholder="MRP Strike Price (₹)" class="inp">
+          </div>
+          <button onclick="saveCombo()" class="btn btn-amber w-full">➕ Create Combo Pack</button>
+          <div id="combosListBox" class="space-y-2 pt-1"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: USERS MODERATION (BAN 2H/5H/8H/PERM + UNLOCK/LOCK + COINS) ==================== -->
+      <section id="tab_users" class="tab-sec space-y-4">
+        <div class="card space-y-3">
+          <div class="flex gap-2">
+            <input id="userSearchQ" type="text" placeholder="🔍 Search User by Name, ID or Phone..." onkeydown="if(event.key==='Enter') loadUsersList()" class="inp flex-1">
+            <button onclick="loadUsersList()" class="btn">Search</button>
+          </div>
+          <div id="usersListBox" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: TARGETED DEEP-LINK NOTIFICATIONS & BANNERS (#11 & #12) ==================== -->
+      <section id="tab_notify" class="tab-sec space-y-5">
+        <div class="card space-y-3 border-amber-500/40">
+          <h2 class="font-black text-base text-amber-400">🔔 Send Targeted / Personal / Course-Filtered Notification</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div><label class="text-[11px] font-bold text-slate-400">Target Audience Filter</label>
+              <select id="ntfTarget" onchange="toggleNotifFilterInputs()" class="inp mt-1">
+                <option value="all">🌍 All Users</option>
+                <option value="users">👤 Personal / Selected Users (IDs/Phones)</option>
+                <option value="courses">🎓 Specific Course Enrolled Users</option>
+                <option value="paid_users">💳 All Paid Users</option>
+                <option value="free_users">🆓 Free Users Only</option>
+                <option value="demo_watchers">🎁 Demo Watchers (Not Purchased Yet)</option>
+                <option value="inactive_5d">😴 Inactive Users (5+ Days)</option>
+              </select>
+            </div>
+            <div><label class="text-[11px] font-bold text-slate-400">Direct Deep-Link Action (Tap to Open)</label>
+              <select id="ntfActType" class="inp mt-1">
+                <option value="none">No Link</option>
+                <option value="course">💻 Open Specific Course (Enter Course ID)</option>
+                <option value="test_series">📋 Open Test Series (Enter Series ID)</option>
+                <option value="test">📝 Open Mock Test (Enter Exam ID)</option>
+                <option value="tab">📱 Open App Screen (courses/tests/refer/daily_quiz)</option>
+                <option value="url">🌐 External URL</option>
+              </select>
+            </div>
+          </div>
+          <input id="ntfTargetUsers" type="text" placeholder="Selected User IDs or Phones (comma separated)" class="inp hidden">
+          <input id="ntfTargetCourses" type="text" placeholder="Course IDs filter (comma separated e.g. 571,572)" class="inp hidden">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="ntfTitle" type="text" placeholder="Notification Title" class="inp">
+            <input id="ntfActId" type="text" placeholder="Deep-Link Target ID / URL (e.g. 571)" class="inp">
+          </div>
+          <textarea id="ntfMsg" rows="3" placeholder="Notification message..." class="inp"></textarea>
+          <input id="ntfImg" type="text" placeholder="Banner Image URL (Optional)" class="inp">
+          <button onclick="sendSkyNotification()" class="btn btn-green w-full">🚀 Publish Notification</button>
+          <div id="notifsListBox" class="space-y-2 max-h-64 overflow-y-auto pt-2"></div>
+        </div>
+
+        <!-- Home Banner Carousel Manager (Newest Always First!) -->
+        <div class="card space-y-3">
+          <h3 class="font-black text-sm text-sky-400">🖼️ Home Slider Banners (Newest Added Starts First Automatically!)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="bnrTitle" type="text" placeholder="Banner Title" class="inp">
+            <input id="bnrSub" type="text" placeholder="Subtitle / Price" class="inp">
+            <input id="bnrImg" type="text" placeholder="16:9 Banner Image URL" class="inp">
+            <input id="bnrBadge" type="text" placeholder="Badge (e.g. NEW BATCH)" value="NEW OFFER" class="inp">
+            <select id="bnrActType" class="inp"><option value="course">Open Course ID</option><option value="test_series">Open Test Series ID</option><option value="url">Open URL</option><option value="tab">Open Tab</option></select>
+            <input id="bnrActVal" type="text" placeholder="Target ID or Link" class="inp">
+          </div>
+          <button onclick="addSkyBanner()" class="btn w-full">➕ Add Banner (Sets as #1 Slide)</button>
+          <div id="bannersListBox" class="space-y-2 pt-1"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: 2-WAY HELP SUPPORT, REQUIRED DESK & REVIEWS (#5, #7, #8) ==================== -->
+      <section id="tab_desk" class="tab-sec space-y-5">
+        <div class="card space-y-3">
+          <h2 class="font-black text-base text-rose-400">🆘 Help & Support Tickets (2-Way Reply)</h2>
+          <div id="adminSupportList" class="space-y-2.5"></div>
+        </div>
+        <div class="card space-y-3">
+          <h2 class="font-black text-base text-indigo-400">📩 Course / Test Series Requests ("Required" Desk)</h2>
+          <div id="adminRequestsList" class="space-y-2.5"></div>
+        </div>
+        <div class="card space-y-3">
+          <h2 class="font-black text-base text-amber-400">⭐ Student Reviews & App Suggestions</h2>
+          <div id="adminReviewsList" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 7: STUDY HUB (VACANCY, SYLLABUS, BOOKS, PDF NOTES, FLASHCARDS, DAILY QUIZ) ==================== -->
+      <section id="tab_hub" class="tab-sec space-y-4">
+        <div class="card space-y-3">
+          <h2 class="font-black text-base text-sky-400">📚 Add Content to Home Grid Utilities</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select id="hubType" onchange="loadHubItems()" class="inp">
+              <option value="vacancies">💼 New Vacancy</option>
+              <option value="syllabus">📝 Syllabus / PYQ</option>
+              <option value="books">📚 Books / E-Books</option>
+              <option value="pdf_notes">📄 PDF Class Notes</option>
+              <option value="flashcards">🃏 Revision Flashcards</option>
+              <option value="daily_quiz">⏱️ Daily Quiz (JSON)</option>
+            </select>
+            <input id="hubTitle" type="text" placeholder="Title / Flashcard Question" class="inp">
+            <input id="hubCat" type="text" placeholder="Category (e.g. SSC GD / Maths)" class="inp">
+          </div>
+          <input id="hubSub" type="text" placeholder="Short Subtitle / Last Date" class="inp">
+          <input id="hubUrl" type="text" placeholder="PDF / Drive / Official Link (Optional)" class="inp">
+          <textarea id="hubContent" rows="3" placeholder="Details / Flashcard Answer / OR Daily Quiz JSON: [{&quot;q&quot;:&quot;?&quot;,&quot;opts&quot;:[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;,&quot;D&quot;],&quot;ans&quot;:0}]" class="inp font-mono text-xs"></textarea>
+          <label class="flex items-center gap-2 text-xs font-bold text-emerald-400 cursor-pointer">
+            <input id="hubNotify" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>🔔 Auto-Notify Users</span>
+          </label>
+          <button onclick="saveHubItem()" class="btn btn-green w-full">➕ Publish Hub Item</button>
+          <div id="hubListBox" class="space-y-2 pt-2"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 8: DYNAMIC JOIN US BUTTONS & STARTUP BACKUP POPUP (#6 & #10) ==================== -->
+      <section id="tab_social" class="tab-sec space-y-5">
+        <div class="card space-y-3 border-emerald-500/40">
+          <h2 class="font-black text-base text-emerald-400">🔔 Startup Backup Join Popup (WhatsApp + Telegram + Continue)</h2>
+          <label class="flex items-center gap-2 text-xs font-bold cursor-pointer"><input id="bpEn" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>Enable Startup Popup when App/Website Opens</span></label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="bpTitleInp" type="text" placeholder="Popup Title" class="inp">
+            <input id="bpContLbl" type="text" placeholder="Continue Button Text" class="inp">
+            <input id="bpWaLbl" type="text" placeholder="WhatsApp Label" class="inp">
+            <input id="bpWaUrl" type="text" placeholder="WhatsApp Channel URL" class="inp">
+            <input id="bpTgLbl" type="text" placeholder="Telegram Label" class="inp">
+            <input id="bpTgUrl" type="text" placeholder="Telegram Channel URL" class="inp">
+          </div>
+          <textarea id="bpMsgInp" rows="2" placeholder="Popup Message..." class="inp"></textarea>
+          <button onclick="savePopupConfig()" class="btn btn-green w-full">💾 Save Startup Backup Popup</button>
+        </div>
+
+        <div class="card space-y-3">
+          <h2 class="font-black text-base text-sky-400">🌐 Dynamic "Join Us" Buttons Builder (Add / Edit / Delete Unlimited)</h2>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <input id="jlLabel" type="text" placeholder="Button Name (e.g. Website)" class="inp">
+            <input id="jlSub" type="text" placeholder="Subtitle" class="inp">
+            <input id="jlUrl" type="text" placeholder="https://..." class="inp">
+            <input id="jlIcon" type="text" placeholder="Emoji Icon e.g. 🌐" value="🔗" class="inp">
+            <input id="jlColor" type="color" value="#2563eb" class="inp h-10 p-1">
+            <button onclick="addJoinLinkBtn()" class="btn btn-purple">➕ Add Button</button>
+          </div>
+          <div id="joinLinksBox" class="space-y-2 pt-2"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 9: MULTI-MONGODB VAULTS, REFER COINS, TOGGLES, MAINTENANCE & VERSION ==================== -->
+      <section id="tab_system" class="tab-sec space-y-5">
+        <!-- Exact Admin.html Multi-MongoDB Config (Course Vault + Test Backup DBs!) -->
+        <div class="card space-y-3 border-emerald-500/40">
+          <h2 class="font-black text-base text-emerald-400">🍃 Multi-MongoDB Vault Pool (Course Vault + Test Backup DBs)</h2>
+          <p class="text-xs text-slate-400">Apne purane Course Vault aur `rwa_content_vault_db` MongoDB URLs yahan add karein — portal bina old code badle sabhi courses aur backup tests auto-fetch kar lega.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="mdbLabel" type="text" placeholder="Label (e.g. Course Vault DB 1)" class="inp">
+            <input id="mdbUrl" type="text" placeholder="mongodb+srv://user:pass@cluster..." class="inp sm:col-span-2">
+          </div>
+          <button onclick="addMongoVaultUrl()" class="btn btn-green w-full">➕ Connect MongoDB Vault URL</button>
+          <div id="mongoUrlsList" class="space-y-2 pt-1"></div>
+        </div>
+
+        <!-- Refer & Coins + Security + Branding -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="card space-y-2.5">
+            <h3 class="font-black text-sm text-amber-400">🪙 Refer & Earn Coin Economy</h3>
+            <label class="flex items-center gap-2 text-xs font-bold"><input id="rcEn" type="checkbox" class="w-4 h-4 accent-amber-500"><span>Enable Refer & Coins System</span></label>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div><label class="text-slate-400">Coins Per Refer</label><input id="rcPer" type="number" class="inp mt-1"></div>
+              <div><label class="text-slate-400">Signup Welcome Coins</label><input id="rcSign" type="number" class="inp mt-1"></div>
+              <div><label class="text-slate-400">1 Coin = ₹ Value</label><input id="rcVal" type="number" step="0.1" class="inp mt-1"></div>
+              <div><label class="text-slate-400">Max Usage % per Order</label><input id="rcPct" type="number" class="inp mt-1"></div>
+            </div>
+            <h3 class="font-black text-sm text-sky-400 pt-2">🛡️ Security & APK Install Bar</h3>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div><label class="text-slate-400">Max Devices / User</label><input id="secMaxDev" type="number" class="inp mt-1"></div>
+              <div><label class="text-slate-400">App Logo URL</label><input id="brLogo" type="text" class="inp mt-1"></div>
+            </div>
+            <div class="flex gap-4 text-xs font-bold pt-1">
+              <label class="flex items-center gap-1.5"><input id="secWm" type="checkbox" class="w-4 h-4"><span>Player Watermark</span></label>
+              <label class="flex items-center gap-1.5"><input id="secGuest" type="checkbox" class="w-4 h-4"><span>Guest Preview</span></label>
+            </div>
+            <input id="brApkUrl" type="text" placeholder="APK Download URL (For Website Install Strip)" class="inp">
+            <div class="grid grid-cols-2 gap-2">
+              <input id="brCdName" type="text" placeholder="Countdown Exam Name" class="inp">
+              <input id="brCdDate" type="date" class="inp">
+            </div>
+          </div>
+
+          <!-- Per-User & Global Maintenance + Version Control + Telegram Alerts (#13 & #28) -->
+          <div class="card space-y-2.5">
+            <h3 class="font-black text-sm text-rose-400">🚧 Maintenance Mode (Global & Per-User)</h3>
+            <label class="flex items-center gap-2 text-xs font-bold text-rose-300"><input id="mGlobal" type="checkbox" class="w-4 h-4 accent-rose-500"><span>Global Maintenance Mode (Lock Entire App)</span></label>
+            <input id="mMsg" type="text" placeholder="Maintenance Message" class="inp">
+            <input id="mEta" type="text" placeholder="ETA (e.g. Back at 8:00 PM)" class="inp">
+            <input id="mUserIds" type="text" placeholder="Per-User Maintenance IDs/Phones (comma separated)" class="inp">
+
+            <h3 class="font-black text-sm text-indigo-400 pt-2">🚀 App Version Control</h3>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="vName" type="text" placeholder="9.1.0" class="inp">
+              <input id="vCode" type="number" placeholder="910" class="inp">
+              <input id="vMin" type="number" placeholder="Min Code" class="inp">
+            </div>
+            <input id="vUrl" type="text" placeholder="Update APK / Link URL" class="inp">
+            <div class="flex gap-4 text-xs font-bold">
+              <label class="flex items-center gap-1.5"><input id="vForce" type="checkbox" class="w-4 h-4 accent-rose-500"><span>Force Update</span></label>
+              <label class="flex items-center gap-1.5"><input id="vSoft" type="checkbox" class="w-4 h-4 accent-blue-500"><span>Soft Update</span></label>
+            </div>
+
+            <h3 class="font-black text-sm text-emerald-400 pt-2">🤖 Instant Admin Telegram Alerts</h3>
+            <label class="flex items-center gap-2 text-xs font-bold"><input id="tgEn" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>Send Login / UTR / Support / Request Alerts on Telegram</span></label>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="tgBot" type="text" placeholder="Telegram Bot Token" class="inp">
+              <input id="tgChat" type="text" placeholder="Admin Chat / Channel ID" class="inp">
+            </div>
+          </div>
+        </div>
+
+        <!-- A-to-Z Feature Toggles -->
+        <div class="card space-y-3">
+          <h3 class="font-black text-sm text-blue-400">🎛️ A-to-Z Feature Visibility Switches (ON / OFF on Portal)</h3>
+          <div id="featureTogglesGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold"></div>
+          <button onclick="saveFullSystemConfig()" class="btn btn-green w-full py-3 text-sm">💾 Save Complete System Configuration</button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const ADM = {
+      api: localStorage.getItem("sky_adm_api") || "https://rwa.godarark224.workers.dev/edge",
+      slug: localStorage.getItem("sky_adm_slug") || "rwa",
+      key: localStorage.getItem("sky_adm_key") || "",
+      tab: "dashboard",
+      cfg: null
+    };
+
+    const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+    function toast(msg, type = "info") {
+      const cols = { success: "bg-emerald-600", error: "bg-rose-600", warning: "bg-amber-600", info: "bg-blue-600" };
+      const el = document.createElement("div");
+      el.className = `toast-box ${cols[type] || cols.info}`;
+      el.textContent = msg;
+      document.getElementById("toastStack").appendChild(el);
+      setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 250); }, 2800);
+    }
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: { "X-Raj-Admin-Key": ADM.key, Accept: "application/json" } };
+      if (body !== null && method !== "GET") {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const r = await fetch(`${ADM.api}${path}`, opts);
+      const data = await r.json().catch(() => ({ ok: false, message: `HTTP ${r.status}` }));
+      return { ok: r.ok && data.ok !== false, status: r.status, data };
+    }
+
+    async function unlockAdmin() {
+      ADM.api = document.getElementById("authApiUrl").value.trim().replace(/\/+$/, "");
+      ADM.slug = document.getElementById("authSlug").value.trim() || "rwa";
+      ADM.key = document.getElementById("authKey").value.trim();
+      const err = document.getElementById("authErr");
+      err.classList.add("hidden");
+      if (!ADM.key) { err.textContent = "Admin Master Key dalein."; err.classList.remove("hidden"); return; }
+
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`);
+      if (!res.ok) {
+        err.textContent = res.data.message || "Authentication failed! API URL aur Master Key check karein.";
+        err.classList.remove("hidden");
+        return;
+      }
+      ADM.cfg = res.data.config;
+      localStorage.setItem("sky_adm_api", ADM.api);
+      localStorage.setItem("sky_adm_slug", ADM.slug);
+      localStorage.setItem("sky_adm_key", ADM.key);
+      document.getElementById("hdrSlug").textContent = ADM.slug;
+      document.getElementById("openPortalBtn").href = `sky-portal.html?u=${encodeURIComponent(ADM.slug)}&api=${encodeURIComponent(ADM.api)}`;
+      document.getElementById("authGate").classList.add("hidden");
+      document.getElementById("adminWorkspace").classList.remove("hidden");
+      toast("🔓 Master Admin Unlocked!", "success");
+      showTab("dashboard");
+    }
+
+    function lockAdmin() {
+      localStorage.removeItem("sky_adm_key");
+      ADM.key = "";
+      document.getElementById("adminWorkspace").classList.add("hidden");
+      document.getElementById("authGate").classList.remove("hidden");
+    }
+
+    function showTab(t) {
+      ADM.tab = t;
+      document.querySelectorAll(".tab-sec").forEach(el => el.classList.remove("active"));
+      document.getElementById(`tab_${t}`)?.classList.add("active");
+      document.querySelectorAll(".nav-pill").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+      reloadActiveTab();
+    }
+
+    async function reloadActiveTab() {
+      const t = ADM.tab;
+      if (t === "dashboard") await loadDashboard();
+      else if (t === "purchase") { await loadConfigToForms(); await loadUtrList(); await loadCoupons(); await loadCodes(); }
+      else if (t === "access") { await loadAccessRules(); await loadCombos(); }
+      else if (t === "users") await loadUsersList();
+      else if (t === "notify") { await loadNotifications(); await loadBanners(); }
+      else if (t === "desk") await loadDeskTab();
+      else if (t === "hub") await loadHubItems();
+      else if (t === "social") await loadConfigToForms();
+      else if (t === "system") { await loadConfigToForms(); await loadMongoUrls(); }
+    }
+
+    // ---- TAB 1: DASHBOARD ----
+    async function loadDashboard() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/revenue`);
+      if (!res.ok) return;
+      const d = res.data;
+      document.getElementById("stUsers").textContent = d.users_count || 0;
+      document.getElementById("stRev").textContent = `₹ ${d.total_revenue || 0}`;
+      document.getElementById("stPending").textContent = d.pending_utrs || 0;
+      document.getElementById("stCodes").textContent = d.unused_codes || 0;
+      document.getElementById("stDeducted").textContent = `₹ ${d.manual_deduction || 0}`;
+    }
+
+    async function submitRevenueMinus() {
+      const amt = Number(document.getElementById("deductAmtInp").value || 0);
+      if (amt <= 0) return toast("Valid amount dalein.", "warning");
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/revenue`, "POST", { deduct_amount: amt });
+      if (res.ok) { document.getElementById("deductAmtInp").value = ""; toast(`₹${amt} revenue se minus ho gaya.`, "success"); loadDashboard(); }
+    }
+
+    // ---- TAB 2: UTR, DUAL UPI, COUPONS & CODES ----
+    async function loadUtrList() {
+      const st = document.getElementById("utrStatusFilter").value;
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/utr?status=${encodeURIComponent(st)}`);
+      const rows = (res.ok && res.data.payments) || [];
+      const box = document.getElementById("utrListBox");
+      box.innerHTML = rows.length ? rows.map(p => `
+        <div class="list-row flex flex-wrap justify-between items-center gap-3 border-l-4 ${p.status === "Pending" ? "border-l-amber-500" : (p.status === "Used" ? "border-l-emerald-500" : "border-l-rose-500")}">
+          <div class="text-xs space-y-0.5">
+            <div class="font-black text-sky-400 text-sm">💳 UTR: ${esc(p.utr)} <span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-white ml-1">${esc(p.status)}</span></div>
+            <div>👤 <b>${esc(p.userName)}</b> (${esc(p.userNum || p.user_id)})</div>
+            <div>📚 <b>${esc(p.examName)}</b> • Paid: <b class="text-emerald-400">₹${p.amount}</b> • Coins: <b>${p.coins_used || 0}</b> • Node: <b class="text-amber-400">${esc(p.upiUsed)}</b></div>
+            <div class="text-[10px] text-slate-400">🕒 ${esc(p.created_at)}</div>
+          </div>
+          ${p.status === "Pending" ? `
+            <div class="flex gap-2">
+              <button onclick="decideUtr('${esc(p.utr)}','approve')" class="btn btn-green">✅ Approve & Unlock</button>
+              <button onclick="decideUtr('${esc(p.utr)}','reject')" class="btn btn-red">❌ Reject</button>
+            </div>` : ""}
+        </div>`).join("") : `<div class="text-xs text-slate-400 text-center py-4">No UTR records in this filter.</div>`;
+    }
+
+    async function decideUtr(utr, action) {
+      if (!confirm(`${action.toUpperCase()} UTR ${utr}?`)) return;
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/utr`, "POST", { utr, action });
+      if (res.ok) { toast(`UTR ${action}d!`, "success"); loadUtrList(); loadDashboard(); }
+    }
+
+    async function savePaymentConfig() {
+      const payment_config = {
+        upi1: document.getElementById("cfgUpi1").value.trim(),
+        upi2: document.getElementById("cfgUpi2").value.trim(),
+        qrLink: document.getElementById("cfgQrLink").value.trim(),
+        mode: document.getElementById("cfgUpiMode").value,
+        merchant_name: document.getElementById("cfgMerchant").value.trim() || "RWA Sky Portal",
+        instructions: document.getElementById("cfgPayInst").value.trim()
+      };
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`, "POST", { payment_config });
+      if (res.ok) { ADM.cfg = res.data.config; toast("✅ Dual UPI & QR Config Saved!", "success"); }
+    }
+
+    async function loadCoupons() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/coupons`);
+      const rows = (res.ok && res.data.coupons) || [];
+      document.getElementById("couponsListBox").innerHTML = rows.length ? rows.map(c => `
+        <div class="list-row flex justify-between items-center text-xs">
+          <div><b class="text-amber-400">${esc(c.code)}</b> • Off: <b>${esc(c.discount)}</b> • For: ${esc(c.item_id || "ALL")}</div>
+          <button onclick="delCoupon('${esc(c.code)}')" class="btn btn-red py-1 px-2.5 text-[11px]">🗑</button>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No coupons active.</div>`;
+    }
+    async function addCoupon() {
+      const code = document.getElementById("cpCode").value.trim().toUpperCase();
+      const discount = document.getElementById("cpDis").value.trim();
+      const item_id = document.getElementById("cpTarget").value.trim() || "ALL";
+      if (!code || !discount) return toast("Code & Discount required.", "warning");
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/coupons`, "POST", { code, discount, item_id, examName: item_id });
+      if (res.ok) { document.getElementById("cpCode").value = ""; document.getElementById("cpDis").value = ""; toast("✅ Coupon Activated!", "success"); loadCoupons(); }
+    }
+    async function delCoupon(code) { await api(`/api/v1/admin/sky/${ADM.slug}/coupons?code=${encodeURIComponent(code)}`, "DELETE"); loadCoupons(); }
+
+    function genCode() {
+      const p = () => Math.random().toString(36).substring(2, 6).toUpperCase();
+      document.getElementById("acCodeVal").value = `${p()}-${p()}-${p()}-${p()}`;
+    }
+    async function loadCodes() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/codes`);
+      const rows = (res.ok && res.data.codes) || [];
+      document.getElementById("codesListBox").innerHTML = rows.length ? rows.map(c => `
+        <div class="list-row flex justify-between items-center text-xs">
+          <div><b class="font-mono text-sky-400">${esc(c.code)}</b> <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px]">${esc(c.status)}</span><div class="text-[10px] text-slate-400">${esc(c.examName)} • ₹${c.finalPricePaid}</div></div>
+          <button onclick="delCode('${esc(c.code)}')" class="btn btn-red py-1 px-2.5 text-[11px]">🗑</button>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No codes yet.</div>`;
+    }
+    async function saveActivationCode() {
+      const code = document.getElementById("acCodeVal").value.trim().toUpperCase();
+      const item_id = document.getElementById("acItemId").value.trim();
+      const examName = document.getElementById("acExamName").value.trim() || item_id;
+      const finalPricePaid = Number(document.getElementById("acPaidAmt").value || 0);
+      if (!code || !item_id) return toast("Generate code & enter Item ID.", "warning");
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/codes`, "POST", { code, item_type: document.getElementById("acItemType").value, item_id, examName, finalPricePaid });
+      if (res.ok) { document.getElementById("acCodeVal").value = ""; toast("✅ Activation Code Saved!", "success"); loadCodes(); }
+    }
+    async function delCode(code) { await api(`/api/v1/admin/sky/${ADM.slug}/codes?code=${encodeURIComponent(code)}`, "DELETE"); loadCodes(); }
+
+    // ---- TAB 3: ACCESS RULES (PAID/FREE/DEMO) & COMBOS ----
+    async function loadAccessRules() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/access-rules`);
+      const rows = (res.ok && res.data.rules) || [];
+      document.getElementById("accessRulesList").innerHTML = rows.length ? rows.map(r => `
+        <div class="list-row flex flex-wrap justify-between items-center gap-2 text-xs">
+          <div><b>[${esc(r.item_type)}] ${esc(r.item_title)}</b> (ID: ${esc(r.item_id)})<div class="text-[11px] text-slate-400">Mode: <b class="text-amber-400">${esc(r.access_mode).toUpperCase()}</b> • Demo: ${r.demo_count} • ₹${r.price_inr} • Validity: ${r.validity_days}d</div></div>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No custom access rules set yet.</div>`;
+    }
+    async function saveAccessRule() {
+      const item_id = document.getElementById("arId").value.trim();
+      if (!item_id) return toast("Course ya Series ID dalein.", "warning");
+      const fHrs = Number(document.getElementById("arFlashHrs").value || 0);
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/access-rules`, "POST", {
+        item_type: document.getElementById("arType").value, item_id,
+        item_title: document.getElementById("arTitle").value.trim() || `Item #${item_id}`,
+        access_mode: document.getElementById("arMode").value,
+        demo_count: Number(document.getElementById("arDemo").value || 5),
+        price_inr: Number(document.getElementById("arPrice").value || 0),
+        validity_days: Number(document.getElementById("arVal").value || 365),
+        flash_sale_label: document.getElementById("arFlashLbl").value.trim(),
+        flash_sale_ends_ts: fHrs > 0 ? Math.floor(Date.now() / 1000) + fHrs * 3600 : 0,
+        send_auto_notify: document.getElementById("arAutoNotify").checked
+      });
+      if (res.ok) { toast("✅ Access Rule Saved & Broadcasted!", "success"); loadAccessRules(); }
+    }
+
+    async function loadCombos() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/combos`);
+      const rows = (res.ok && res.data.combos) || [];
+      document.getElementById("combosListBox").innerHTML = rows.length ? rows.map(c => `
+        <div class="list-row flex justify-between items-center text-xs">
+          <div><b class="text-amber-400">${esc(c.title)}</b> • ₹${c.price_inr} <div class="text-[10px] text-slate-400">Courses: ${(c.course_ids || []).join(",")} | Tests: ${(c.test_series_ids || []).join(",")}</div></div>
+          <button onclick="delCombo('${esc(c.combo_id)}')" class="btn btn-red py-1 px-2.5 text-[11px]">🗑</button>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No combos created.</div>`;
+    }
+    async function saveCombo() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/combos`, "POST", {
+        title: document.getElementById("cmbTitle").value.trim(), subtitle: document.getElementById("cmbSub").value.trim(),
+        course_ids: document.getElementById("cmbCourses").value.trim(), test_series_ids: document.getElementById("cmbTests").value.trim(),
+        price_inr: Number(document.getElementById("cmbPrice").value || 0), mrp_inr: Number(document.getElementById("cmbMrp").value || 0)
+      });
+      if (res.ok) { toast("✅ Combo Created!", "success"); loadCombos(); }
+    }
+    async function delCombo(id) { await api(`/api/v1/admin/sky/${ADM.slug}/combos?combo_id=${encodeURIComponent(id)}`, "DELETE"); loadCombos(); }
+
+    // ---- TAB 4: USERS MODERATION (BAN 2H/5H/8H/PERM + UNLOCK/LOCK + COINS) ----
+    async function loadUsersList() {
+      const q = document.getElementById("userSearchQ").value.trim();
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/users?q=${encodeURIComponent(q)}`);
+      const rows = (res.ok && res.data.users) || [];
+      document.getElementById("usersListBox").innerHTML = rows.length ? rows.map(u => `
+        <div class="list-row space-y-2.5 text-xs">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <b class="text-sm">${esc(u.name)}</b> ${u.is_banned ? `<span class="px-2 py-0.5 rounded bg-rose-700 text-white text-[10px]">🔴 BANNED (${esc(u.ban_until_str)})</span>` : `<span class="px-2 py-0.5 rounded bg-emerald-800 text-emerald-200 text-[10px]">🟢 ACTIVE</span>`}
+              <div class="text-slate-400">ID: <code>${esc(u.user_id)}</code> • 📱 ${esc(u.phone)} • 🪙 <b>${u.coins} Coins</b> • Active: ${esc(u.last_active_at)}</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="modUser('${esc(u.user_id)}','ban',2)" class="btn btn-red py-1 px-2 text-[10px]">Ban 2H</button>
+              <button onclick="modUser('${esc(u.user_id)}','ban',5)" class="btn btn-red py-1 px-2 text-[10px]">Ban 5H</button>
+              <button onclick="modUser('${esc(u.user_id)}','ban',8)" class="btn btn-red py-1 px-2 text-[10px]">Ban 8H</button>
+              <button onclick="modUser('${esc(u.user_id)}','ban','perm')" class="btn btn-red py-1 px-2 text-[10px]">Perm Ban</button>
+              <button onclick="modUser('${esc(u.user_id)}','unban')" class="btn btn-green py-1 px-2 text-[10px]">Unban</button>
+              <button onclick="adjustCoinsPrompt('${esc(u.user_id)}')" class="btn btn-amber py-1 px-2 text-[10px]">🪙 +/- Coins</button>
+              <button onclick="manualUnlockPrompt('${esc(u.user_id)}')" class="btn btn-purple py-1 px-2 text-[10px]">🔓 Unlock Item</button>
+            </div>
+          </div>
+          ${(u.unlocked || []).length ? `<div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800">${u.unlocked.map(e => `<span class="px-2 py-1 rounded bg-slate-800 flex items-center gap-1.5"><span>🔓 ${esc(e.item_title)} (${esc(e.item_id)})</span><button onclick="lockUserItem('${esc(u.user_id)}','${esc(e.item_id)}')" class="bg-rose-600 text-white border-0 rounded px-1.5 text-[10px] cursor-pointer">Lock</button></span>`).join("")}</div>` : ""}
+        </div>`).join("") : `<div class="text-xs text-slate-400 text-center py-6">No users found.</div>`;
+    }
+    async function modUser(uid, action, hours = null) {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/users`, "POST", { user_id: uid, action, hours });
+      if (res.ok) { toast(`User ${action} applied!`, "success"); loadUsersList(); }
+    }
+    async function adjustCoinsPrompt(uid) {
+      const d = parseInt(prompt("Coins add/minus (+50 ya -20):", "50") || "0", 10);
+      if (!d) return;
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/users`, "POST", { user_id: uid, action: "adjust_coins", delta_coins: d, reason: "Admin Manual Coin Adjustment" });
+      if (res.ok) { toast(`🪙 ${d} coins updated!`, "success"); loadUsersList(); }
+    }
+    async function manualUnlockPrompt(uid) {
+      const item_type = prompt("Item type (course / test_series / combo):", "course");
+      const item_id = prompt("Item ID (Course ID or Series ID):");
+      if (!item_id) return;
+      const item_title = prompt("Display Title:", `Batch #${item_id}`) || item_id;
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/users`, "POST", { user_id: uid, action: "unlock", item_type, item_id, item_title, validity_days: 365 });
+      if (res.ok) { toast("🔓 Unlocked for user!", "success"); loadUsersList(); }
+    }
+    async function lockUserItem(uid, item_id) {
+      if (!confirm(`Lock ${item_id} for ${uid}?`)) return;
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/users`, "POST", { user_id: uid, action: "lock", item_id });
+      if (res.ok) { toast("🔒 Locked!", "info"); loadUsersList(); }
+    }
+
+    // ---- TAB 5: NOTIFICATIONS & BANNERS ----
+    function toggleNotifFilterInputs() {
+      const v = document.getElementById("ntfTarget").value;
+      document.getElementById("ntfTargetUsers").classList.toggle("hidden", v !== "users");
+      document.getElementById("ntfTargetCourses").classList.toggle("hidden", v !== "courses");
+    }
+    async function loadNotifications() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/notifications`);
+      const rows = (res.ok && res.data.notifications) || [];
+      document.getElementById("notifsListBox").innerHTML = rows.length ? rows.map(n => `
+        <div class="list-row flex justify-between items-start gap-2 text-xs">
+          <div><b class="text-amber-400">${esc(n.title)}</b> <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800">${esc(n.target_type)}</span><div class="text-slate-300 mt-0.5">${esc(n.message)}</div><div class="text-[10px] text-slate-500">Link: ${esc(n.action_type)}:${esc(n.action_id)} • ${esc(n.created_at)}</div></div>
+          <button onclick="delNotif('${esc(n.notif_id)}')" class="btn btn-red py-1 px-2 text-[10px]">🗑</button>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No notifications yet.</div>`;
+    }
+    async function sendSkyNotification() {
+      const title = document.getElementById("ntfTitle").value.trim(), message = document.getElementById("ntfMsg").value.trim();
+      if (!title || !message) return toast("Title & Message required.", "warning");
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/notifications`, "POST", {
+        title, message, image_url: document.getElementById("ntfImg").value.trim(),
+        target_type: document.getElementById("ntfTarget").value,
+        target_user_ids: document.getElementById("ntfTargetUsers").value.trim(),
+        target_course_ids: document.getElementById("ntfTargetCourses").value.trim(),
+        action_type: document.getElementById("ntfActType").value,
+        action_id: document.getElementById("ntfActId").value.trim()
+      });
+      if (res.ok) { document.getElementById("ntfTitle").value = ""; document.getElementById("ntfMsg").value = ""; toast("🚀 Notification Sent!", "success"); loadNotifications(); }
+    }
+    async function delNotif(id) { await api(`/api/v1/admin/sky/${ADM.slug}/notifications?notif_id=${encodeURIComponent(id)}`, "DELETE"); loadNotifications(); }
+
+    async function loadBanners() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/banners`);
+      const rows = (res.ok && res.data.banners) || [];
+      document.getElementById("bannersListBox").innerHTML = rows.length ? rows.map(b => `
+        <div class="list-row flex justify-between items-center gap-2 text-xs">
+          <div><b class="text-sky-400">${esc(b.title)}</b> (${esc(b.badge)})<div class="text-[10px] text-slate-400">${esc(b.action_type)}: ${esc(b.action_value)}</div></div>
+          <button onclick="delBanner('${esc(b.banner_id)}')" class="btn btn-red py-1 px-2 text-[10px]">🗑</button>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No manual banners (newest courses/tests still auto-slide!).</div>`;
+    }
+    async function addSkyBanner() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/banners`, "POST", {
+        title: document.getElementById("bnrTitle").value.trim(), subtitle: document.getElementById("bnrSub").value.trim(),
+        image_url: document.getElementById("bnrImg").value.trim(), badge: document.getElementById("bnrBadge").value.trim(),
+        action_type: document.getElementById("bnrActType").value, action_value: document.getElementById("bnrActVal").value.trim()
+      });
+      if (res.ok) { toast("🖼️ Banner Added as Slide #1!", "success"); loadBanners(); }
+    }
+    async function delBanner(id) { await api(`/api/v1/admin/sky/${ADM.slug}/banners?banner_id=${encodeURIComponent(id)}`, "DELETE"); loadBanners(); }
+
+    // ---- TAB 6: 2-WAY SUPPORT, REQUESTS & REVIEWS ----
+    async function loadDeskTab() {
+      const [sRes, rRes, vRes] = await Promise.all([
+        api(`/api/v1/sky/${ADM.slug}/support`),
+        api(`/api/v1/sky/${ADM.slug}/requests`),
+        api(`/api/v1/sky/${ADM.slug}/reviews`)
+      ]);
+      const tkts = (sRes.ok && sRes.data.tickets) || [];
+      document.getElementById("adminSupportList").innerHTML = tkts.length ? tkts.map(t => `
+        <div class="list-row space-y-2 text-xs">
+          <div class="flex justify-between"><b class="text-rose-400">${esc(t.subject)}</b><span>${esc(t.user_name)} (${esc(t.user_id)}) • ${esc(t.status)}</span></div>
+          <div class="text-slate-300">${esc(t.message)}</div>
+          <div class="flex gap-2"><input id="sr_${esc(t.ticket_id)}" type="text" placeholder="Type admin reply..." class="inp flex-1 py-1.5 text-xs"><button onclick="replySupport('${esc(t.ticket_id)}')" class="btn btn-green py-1.5 text-xs">Reply & Resolve</button></div>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No support tickets.</div>`;
+
+      const reqs = (rRes.ok && rRes.data.requests) || [];
+      document.getElementById("adminRequestsList").innerHTML = reqs.length ? reqs.map(r => `
+        <div class="list-row space-y-2 text-xs">
+          <div class="flex justify-between"><b class="text-indigo-400">[${esc(r.req_type)}] ${esc(r.title)}</b><span>${esc(r.user_name)} • ${esc(r.status)}</span></div>
+          <div class="text-slate-300">${esc(r.details)}</div>
+          <div class="flex gap-2"><input id="rr_${esc(r.req_id)}" type="text" value="${esc(r.dev_reply)}" placeholder="Developer reply..." class="inp flex-1 py-1.5 text-xs"><select id="rs_${esc(r.req_id)}" class="inp w-auto py-1.5 text-xs"><option value="in_progress">In Progress</option><option value="added">Added ✅</option><option value="declined">Declined</option></select><button onclick="replyReq('${esc(r.req_id)}')" class="btn btn-purple py-1.5 text-xs">Send</button></div>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No course/test requests.</div>`;
+
+      const revs = (vRes.ok && vRes.data.reviews) || [];
+      document.getElementById("adminReviewsList").innerHTML = revs.length ? revs.map(rv => `
+        <div class="list-row space-y-2 text-xs">
+          <div class="flex justify-between"><b class="text-amber-400">${esc(rv.user_name)} (${"★".repeat(rv.rating || 5)})</b><span>${esc(rv.kind)}</span></div>
+          <div class="text-slate-300">${esc(rv.message)}</div>
+          <div class="flex gap-2"><input id="vr_${esc(rv.review_id)}" type="text" value="${esc(rv.admin_reply)}" placeholder="Reply to review..." class="inp flex-1 py-1.5 text-xs"><button onclick="replyRev('${esc(rv.review_id)}','approved')" class="btn py-1.5 text-xs">Reply</button><button onclick="replyRev('${esc(rv.review_id)}','hidden')" class="btn btn-red py-1.5 text-xs">Hide</button></div>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No reviews yet.</div>`;
+    }
+    async function replySupport(tid) {
+      const reply = document.getElementById(`sr_${tid}`).value.trim(); if (!reply) return;
+      const res = await api(`/api/v1/admin/sky/support/${tid}/reply`, "POST", { reply, status: "resolved" });
+      if (res.ok) { toast("💬 Support Reply Sent!", "success"); loadDeskTab(); }
+    }
+    async function replyReq(rid) {
+      const dev_reply = document.getElementById(`rr_${rid}`).value.trim();
+      const status = document.getElementById(`rs_${rid}`).value;
+      const res = await api(`/api/v1/admin/sky/requests/${rid}/reply`, "POST", { dev_reply, status });
+      if (res.ok) { toast("📩 Request Reply Sent!", "success"); loadDeskTab(); }
+    }
+    async function replyRev(id, status) {
+      const admin_reply = document.getElementById(`vr_${id}`).value.trim();
+      const res = await api(`/api/v1/admin/sky/reviews/${id}/reply`, "POST", { admin_reply, status });
+      if (res.ok) { toast("⭐ Review Updated!", "success"); loadDeskTab(); }
+    }
+
+    // ---- TAB 7: STUDY HUB ----
+    async function loadHubItems() {
+      const ht = document.getElementById("hubType").value;
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/hub?hub_type=${encodeURIComponent(ht)}`);
+      const rows = (res.ok && res.data.items) || [];
+      document.getElementById("hubListBox").innerHTML = rows.length ? rows.map(it => `
+        <div class="list-row flex justify-between items-center gap-2 text-xs">
+          <div><b>${esc(it.title)}</b> <span class="text-slate-400">(${esc(it.category)})</span><div class="text-[10px] text-slate-400">${esc(it.subtitle || it.url)}</div></div>
+          <button onclick="delHub('${esc(it.item_id)}')" class="btn btn-red py-1 px-2 text-[10px]">🗑</button>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No items in ${ht} yet.</div>`;
+    }
+    async function saveHubItem() {
+      const hub_type = document.getElementById("hubType").value;
+      const rawContent = document.getElementById("hubContent").value.trim();
+      let quiz_json = [];
+      if (hub_type === "daily_quiz" && rawContent.startsWith("[")) {
+        try { quiz_json = JSON.parse(rawContent); } catch { return toast("Invalid Daily Quiz JSON!", "error"); }
+      }
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/hub`, "POST", {
+        hub_type, title: document.getElementById("hubTitle").value.trim(), category: document.getElementById("hubCat").value.trim() || "General",
+        subtitle: document.getElementById("hubSub").value.trim(), url: document.getElementById("hubUrl").value.trim(),
+        content: rawContent, quiz_json, send_auto_notify: document.getElementById("hubNotify").checked
+      });
+      if (res.ok) { document.getElementById("hubTitle").value = ""; document.getElementById("hubContent").value = ""; toast("✅ Hub Item Published!", "success"); loadHubItems(); }
+    }
+    async function delHub(id) { await api(`/api/v1/admin/sky/${ADM.slug}/hub?item_id=${encodeURIComponent(id)}`, "DELETE"); loadHubItems(); }
+
+    // ---- TAB 8 & 9: CONFIG, JOIN US, POPUP, MULTI-MONGODB & OS ----
+    async function loadConfigToForms() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`);
+      if (!res.ok) return;
+      const c = res.data.config; ADM.cfg = c;
+      const pc = c.payment_config || {}, bp = c.backup_popup || {}, rc = c.refer_coins || {}, sec = c.security || {}, br = c.branding || {}, m = c.maintenance || {}, v = c.version_control || {}, tg = c.telegram_alerts || {};
+
+      // Payment
+      if (document.getElementById("cfgUpi1")) {
+        document.getElementById("cfgUpi1").value = pc.upi1 || "";
+        document.getElementById("cfgUpi2").value = pc.upi2 || "";
+        document.getElementById("cfgQrLink").value = pc.qrLink || "";
+        document.getElementById("cfgUpiMode").value = pc.mode || "rotate";
+        document.getElementById("cfgMerchant").value = pc.merchant_name || "RWA Sky Portal";
+        document.getElementById("cfgPayInst").value = pc.instructions || "";
+      }
+      // Backup Popup
+      document.getElementById("bpEn").checked = Boolean(bp.enabled);
+      document.getElementById("bpTitleInp").value = bp.title || "";
+      document.getElementById("bpContLbl").value = bp.continue_label || "Continue →";
+      document.getElementById("bpWaLbl").value = bp.whatsapp_label || "Join WhatsApp";
+      document.getElementById("bpWaUrl").value = bp.whatsapp_url || "";
+      document.getElementById("bpTgLbl").value = bp.telegram_label || "Join Telegram";
+      document.getElementById("bpTgUrl").value = bp.telegram_url || "";
+      document.getElementById("bpMsgInp").value = bp.message || "";
+      renderJoinLinksEditor();
+
+      // System OS
+      document.getElementById("rcEn").checked = Boolean(rc.enabled);
+      document.getElementById("rcPer").value = rc.coins_per_refer ?? 50;
+      document.getElementById("rcSign").value = rc.new_user_signup_coins ?? 20;
+      document.getElementById("rcVal").value = rc.coin_value_inr ?? 1;
+      document.getElementById("rcPct").value = rc.max_coin_usage_pct ?? 100;
+      document.getElementById("secMaxDev").value = sec.max_devices_per_user ?? 2;
+      document.getElementById("secWm").checked = Boolean(sec.watermark_enabled);
+      document.getElementById("secGuest").checked = Boolean(sec.public_guest_preview);
+      document.getElementById("brLogo").value = br.logo_url || "";
+      document.getElementById("brApkUrl").value = (br.apk_install_bar && br.apk_install_bar.apk_url) || "";
+      document.getElementById("brCdName").value = (br.exam_countdown && br.exam_countdown.exam_name) || "";
+      document.getElementById("brCdDate").value = (br.exam_countdown && br.exam_countdown.target_date) || "";
+
+      document.getElementById("mGlobal").checked = Boolean(m.global_enabled);
+      document.getElementById("mMsg").value = m.message || "";
+      document.getElementById("mEta").value = m.eta || "";
+      document.getElementById("mUserIds").value = (m.user_maintenance_ids || []).join(", ");
+
+      document.getElementById("vName").value = v.latest_version_name || "9.1.0";
+      document.getElementById("vCode").value = v.latest_version_code ?? 910;
+      document.getElementById("vMin").value = v.min_version_code ?? 1;
+      document.getElementById("vUrl").value = v.update_url || "";
+      document.getElementById("vForce").checked = Boolean(v.force_update);
+      document.getElementById("vSoft").checked = Boolean(v.soft_update);
+
+      document.getElementById("tgEn").checked = Boolean(tg.enabled);
+      document.getElementById("tgBot").value = tg.bot_token || "";
+      document.getElementById("tgChat").value = tg.admin_chat_id || "";
+
+      const ft = c.feature_toggles || {};
+      document.getElementById("featureTogglesGrid").innerHTML = Object.keys(ft).map(k => `
+        <label class="list-row flex items-center gap-2 cursor-pointer py-2">
+          <input type="checkbox" data-ftkey="${esc(k)}" ${ft[k] ? "checked" : ""} class="w-4 h-4 accent-blue-500">
+          <span class="truncate">${esc(k.replace(/_/g, " ").toUpperCase())}</span>
+        </label>`).join("");
+    }
+
+    function renderJoinLinksEditor() {
+      const list = (ADM.cfg && ADM.cfg.join_links) || [];
+      document.getElementById("joinLinksBox").innerHTML = list.map((l, i) => `
+        <div class="list-row flex flex-wrap justify-between items-center gap-2 text-xs">
+          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg flex items-center justify-center text-white" style="background:${esc(l.color || "#2563eb")}">${esc(l.icon || "🔗")}</span><div><b>${esc(l.label)}</b><div class="text-[10px] text-slate-400 break-all">${esc(l.url)}</div></div></div>
+          <button onclick="deleteJoinLink(${i})" class="btn btn-red py-1 px-2.5 text-[11px]">🗑 Delete</button>
+        </div>`).join("") || `<div class="text-xs text-slate-500">No Join Us buttons yet.</div>`;
+    }
+    async function addJoinLinkBtn() {
+      const label = document.getElementById("jlLabel").value.trim(), url = document.getElementById("jlUrl").value.trim();
+      if (!label || !url) return toast("Name & URL required.", "warning");
+      const list = [...((ADM.cfg && ADM.cfg.join_links) || [])];
+      list.push({ id: "jl_" + Date.now(), label, subtitle: document.getElementById("jlSub").value.trim(), url, icon: document.getElementById("jlIcon").value.trim() || "🔗", color: document.getElementById("jlColor").value, order: list.length + 1, enabled: true });
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`, "POST", { join_links: list });
+      if (res.ok) { ADM.cfg = res.data.config; document.getElementById("jlLabel").value = ""; document.getElementById("jlUrl").value = ""; toast("🌐 Join Us Button Added!", "success"); renderJoinLinksEditor(); }
+    }
+    async function deleteJoinLink(idx) {
+      const list = [...((ADM.cfg && ADM.cfg.join_links) || [])];
+      list.splice(idx, 1);
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`, "POST", { join_links: list });
+      if (res.ok) { ADM.cfg = res.data.config; toast("🗑 Button Deleted!", "info"); renderJoinLinksEditor(); }
+    }
+    async function savePopupConfig() {
+      const backup_popup = {
+        enabled: document.getElementById("bpEn").checked,
+        title: document.getElementById("bpTitleInp").value.trim(),
+        message: document.getElementById("bpMsgInp").value.trim(),
+        whatsapp_label: document.getElementById("bpWaLbl").value.trim(),
+        whatsapp_url: document.getElementById("bpWaUrl").value.trim(),
+        telegram_label: document.getElementById("bpTgLbl").value.trim(),
+        telegram_url: document.getElementById("bpTgUrl").value.trim(),
+        continue_label: document.getElementById("bpContLbl").value.trim() || "Continue →"
+      };
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`, "POST", { backup_popup });
+      if (res.ok) { ADM.cfg = res.data.config; toast("🔔 Startup Backup Popup Saved!", "success"); }
+    }
+
+    async function loadMongoUrls() {
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/mongo-urls`);
+      const rows = (res.ok && res.data.urls) || [];
+      document.getElementById("mongoUrlsList").innerHTML = rows.length ? rows.map((m, i) => `
+        <div class="list-row flex justify-between items-center gap-2 text-xs">
+          <div class="min-w-0 flex-1"><b class="text-emerald-400">${i + 1}. ${esc(m.label)}</b><div class="text-[10px] font-mono text-slate-400 truncate">${esc(m.url)}</div></div>
+          <button onclick="delMongoUrl('${esc(m.id)}')" class="btn btn-red py-1 px-2.5 text-[11px] shrink-0">Delete</button>
+        </div>`).join("") : `<div class="text-xs text-slate-500">No external MongoDB Vault URLs added yet.</div>`;
+    }
+    async function addMongoVaultUrl() {
+      const url = document.getElementById("mdbUrl").value.trim(), label = document.getElementById("mdbLabel").value.trim() || "Vault DB";
+      if (!url.startsWith("mongodb")) return toast("Valid mongodb+srv:// URL dalein.", "warning");
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/mongo-urls`, "POST", { label, url });
+      if (res.ok) { document.getElementById("mdbUrl").value = ""; document.getElementById("mdbLabel").value = ""; toast("🍃 MongoDB Vault Connected!", "success"); loadMongoUrls(); }
+    }
+    async function delMongoUrl(id) { await api(`/api/v1/admin/sky/${ADM.slug}/mongo-urls?id=${encodeURIComponent(id)}`, "DELETE"); loadMongoUrls(); }
+
+    async function saveFullSystemConfig() {
+      const ft = {};
+      document.querySelectorAll("[data-ftkey]").forEach(cb => { ft[cb.dataset.ftkey] = cb.checked; });
+      const payload = {
+        refer_coins: {
+          enabled: document.getElementById("rcEn").checked,
+          coins_per_refer: Number(document.getElementById("rcPer").value || 50),
+          new_user_signup_coins: Number(document.getElementById("rcSign").value || 20),
+          coin_value_inr: Number(document.getElementById("rcVal").value || 1),
+          max_coin_usage_pct: Number(document.getElementById("rcPct").value || 100)
+        },
+        security: {
+          max_devices_per_user: Number(document.getElementById("secMaxDev").value || 2),
+          watermark_enabled: document.getElementById("secWm").checked,
+          public_guest_preview: document.getElementById("secGuest").checked
+        },
+        branding: {
+          ...(ADM.cfg && ADM.cfg.branding || {}),
+          logo_url: document.getElementById("brLogo").value.trim(),
+          apk_install_bar: { ...((ADM.cfg && ADM.cfg.branding && ADM.cfg.branding.apk_install_bar) || {}), enabled: Boolean(document.getElementById("brApkUrl").value.trim()), apk_url: document.getElementById("brApkUrl").value.trim() },
+          exam_countdown: { enabled: Boolean(document.getElementById("brCdDate").value), exam_name: document.getElementById("brCdName").value.trim(), target_date: document.getElementById("brCdDate").value }
+        },
+        maintenance: {
+          ...(ADM.cfg && ADM.cfg.maintenance || {}),
+          global_enabled: document.getElementById("mGlobal").checked,
+          message: document.getElementById("mMsg").value.trim(),
+          eta: document.getElementById("mEta").value.trim(),
+          user_maintenance_ids: document.getElementById("mUserIds").value.split(",").map(x => x.trim()).filter(Boolean)
+        },
+        version_control: {
+          ...(ADM.cfg && ADM.cfg.version_control || {}),
+          latest_version_name: document.getElementById("vName").value.trim() || "9.1.0",
+          latest_version_code: Number(document.getElementById("vCode").value || 910),
+          min_version_code: Number(document.getElementById("vMin").value || 1),
+          update_url: document.getElementById("vUrl").value.trim(),
+          force_update: document.getElementById("vForce").checked,
+          soft_update: document.getElementById("vSoft").checked
+        },
+        telegram_alerts: {
+          ...(ADM.cfg && ADM.cfg.telegram_alerts || {}),
+          enabled: document.getElementById("tgEn").checked,
+          bot_token: document.getElementById("tgBot").value.trim(),
+          admin_chat_id: document.getElementById("tgChat").value.trim()
+        },
+        feature_toggles: ft
+      };
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`, "POST", payload);
+      if (res.ok) { ADM.cfg = res.data.config; toast("✅ Full System Config Saved!", "success"); }
+    }
+
+    // Auto-fill saved credentials
+    document.getElementById("authApiUrl").value = ADM.api;
+    document.getElementById("authSlug").value = ADM.slug;
+    if (ADM.key) { document.getElementById("authKey").value = ADM.key; unlockAdmin(); }
+  </script>
+</body>
+</html>
