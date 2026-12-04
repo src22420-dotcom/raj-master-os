@@ -1,7 +1,8 @@
 // =========================================================================
 // RAJ PROJECT — FINAL UNIFIED RWA SKY PORTAL ENGINE | FILE 2/2: sky-portal.js
-// Connects sky-portal.html <-> bp_rwa_sky.py + Live RWA API (Direct+Worker)
-// + Multi-MongoDB Course Vault + rwa_content_vault_db Test Backup Fallback
+// Exact Old app.js Course Fetch (User Token + Cloud Pool + courseTokenMap)
+// + Multi-MongoDB Course Vault Auto-Fetch + Live/MongoDB Test Backup
+// + Zero Disk-Cache Bug & Zero 403 Worker Spam
 // =========================================================================
 
 const DEFAULT_API_BASE = "https://rwa.godarark224.workers.dev/edge";
@@ -28,6 +29,10 @@ const SKY = {
   activeView: "home",
   viewStack: [],
   categoryFilter: "ALL",
+  // Exact old app.js Token Pool & Course-to-Token Binding
+  cloudTokensCache: [],
+  cloudTokensTs: 0,
+  courseTokenMap: {},
   // Courses state
   coursesCache: [],
   combosCache: [],
@@ -56,7 +61,7 @@ const SKY = {
 };
 
 // =========================================================================
-// 1. CORE HELPERS, JWT DECODER, APPX DECRYPT & RWA LIVE + WORKER CLIENT
+// 1. CORE HELPERS, JWT VALIDATOR, CLOUD TOKEN POOL & RWA LIVE CLIENT
 // =========================================================================
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -94,7 +99,7 @@ async function skyApi(path, method = "GET", body = null) {
   const url = `${SKY.apiBase}${path}`;
   const headers = { Accept: "application/json" };
   if (SKY.user && SKY.user.token) headers["X-User-Token"] = SKY.user.token;
-  const opts = { method, headers };
+  const opts = { method, headers, cache: "no-store" };
   if (body !== null && method !== "GET") {
     headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -102,40 +107,6 @@ async function skyApi(path, method = "GET", body = null) {
   const r = await fetch(url, opts);
   const data = await r.json().catch(() => ({ ok: false, message: `HTTP ${r.status}` }));
   return { ok: r.ok && data.ok !== false, status: r.status, data };
-}
-
-/**
- * Exact Web-main/app.js Live RWA Fetcher (Direct API -> Dedicated Cloudflare Worker Fallback)
- */
-async function rwaLiveGet(endpoint, customToken = null, customUid = null) {
-  const tok = customToken !== null ? String(customToken || "").trim() : ((SKY.user && SKY.user.token) || "");
-  const uid = customUid !== null ? String(customUid || "").trim() : ((SKY.user && SKY.user.user_id) || decodeJwtUid(tok) || "4756316");
-  const fullUrl = endpoint.startsWith("http") ? endpoint : `${RWA_LIVE_API}${endpoint}`;
-
-  // 1. Try direct CORS-safe fetch
-  try {
-    const hdrs = { ...RWA_HEADERS, "User-ID": uid };
-    if (tok) hdrs["Authorization"] = tok;
-    const res = await fetch(fullUrl, { headers: hdrs });
-    if (res.ok) {
-      const j = await res.json();
-      if (j) return j;
-    }
-  } catch {}
-
-  // 2. Automatic Dedicated Cloudflare Worker Fallback
-  try {
-    const baseEnc = encodeURIComponent(RWA_LIVE_API + "/");
-    const cookieStr = `base_url=${baseEnc}; Authorization=${tok}; User-ID=${uid}`;
-    const wUrl = `${RWA_DEDICATED_WORKER}${encodeURIComponent(fullUrl)}&cookie=${encodeURIComponent(cookieStr)}&token=${encodeURIComponent(tok)}&uid=${encodeURIComponent(uid)}&base_url=${baseEnc}`;
-    const wRes = await fetch(wUrl);
-    if (wRes.ok) {
-      const j = await wRes.json();
-      if (j) return j;
-    }
-  } catch {}
-
-  return null;
 }
 
 function decodeJwtPayload(jwt) {
@@ -160,6 +131,13 @@ function decodeJwtUid(jwt) {
   return "";
 }
 
+function isJwtExpired(jwt, graceSec = 30) {
+  const p = decodeJwtPayload(jwt);
+  if (!p) return true;
+  if (p.exp === undefined || p.exp === null) return false;
+  return (Date.now() / 1000) > (Number(p.exp) - graceSec);
+}
+
 function syncRwaCookies(token, uid) {
   if (!token) return;
   try {
@@ -167,6 +145,119 @@ function syncRwaCookies(token, uid) {
     document.cookie = `Authorization=${token}; path=/; max-age=31536000; SameSite=Lax`;
     if (uid) document.cookie = `User-ID=${uid}; path=/; max-age=31536000; SameSite=Lax`;
   } catch {}
+}
+
+/**
+ * Exact Old app.js Cloud Token Pool Loader + Merge with User's Own Token
+ */
+async function fetchCloudTokensPool(force = false) {
+  if (!force && SKY.cloudTokensCache.length && (Date.now() - SKY.cloudTokensTs < 120000)) {
+    return SKY.cloudTokensCache;
+  }
+  try {
+    const res = await skyApi(`/api/v1/sky/${SKY.slug}/cloud-tokens`);
+    if (res.ok && Array.isArray(res.data.tokens)) {
+      SKY.cloudTokensCache = res.data.tokens
+        .filter(t => t && t.token && !isJwtExpired(t.token))
+        .map((t, idx) => ({
+          id: `cloud_${idx}`,
+          label: "Cloud Server",
+          userId: String(t.userId || t.id || decodeJwtUid(t.token) || ""),
+          token: String(t.token).trim(),
+          isCloudPool: true
+        }));
+      SKY.cloudTokensTs = Date.now();
+      return SKY.cloudTokensCache;
+    }
+  } catch {}
+  return SKY.cloudTokensCache || [];
+}
+
+async function getAllTokensForCourses(forcePool = false) {
+  const list = [];
+  if (SKY.user && SKY.user.token && !isJwtExpired(SKY.user.token)) {
+    list.push({
+      id: "user_own",
+      label: SKY.user.name || "My Account",
+      userId: String(SKY.user.user_id || decodeJwtUid(SKY.user.token) || ""),
+      token: String(SKY.user.token).trim(),
+      isCloudPool: false
+    });
+  }
+  const pool = await fetchCloudTokensPool(forcePool);
+  const all = [...list, ...pool];
+  const unique = [], seen = new Set();
+  for (const t of all) {
+    if (t && t.token && !seen.has(t.token)) {
+      seen.add(t.token);
+      unique.push(t);
+    }
+  }
+  return unique;
+}
+
+function getCourseBoundToken(courseId) {
+  const cid = String(courseId || (SKY.courseNav.course && SKY.courseNav.course.course_id) || "").trim();
+  if (cid && SKY.courseTokenMap[cid] && SKY.courseTokenMap[cid].token) return SKY.courseTokenMap[cid];
+  if (SKY.user && SKY.user.token && !isJwtExpired(SKY.user.token)) {
+    return { token: SKY.user.token, userId: String(SKY.user.user_id || decodeJwtUid(SKY.user.token) || ""), isCloudPool: false };
+  }
+  if (SKY.cloudTokensCache.length) return SKY.cloudTokensCache[0];
+  return null;
+}
+
+async function getPrimaryLiveToken() {
+  if (SKY.user && SKY.user.token && !isJwtExpired(SKY.user.token)) {
+    return { token: SKY.user.token, userId: String(SKY.user.user_id || decodeJwtUid(SKY.user.token) || "") };
+  }
+  const pool = await fetchCloudTokensPool(false);
+  return pool[0] || { token: "", userId: (SKY.user && SKY.user.user_id) || "4756316" };
+}
+
+/**
+ * Clean Live RWA Fetcher (No 403 Worker Spam!):
+ * - Direct fetch to rozgarapinew.teachx.in first (CORS-safe headers).
+ * - If direct returns 401/403 (invalid/expired token), stops cleanly (does NOT spam worker!).
+ * - Falls back to Dedicated Cloudflare Worker ONLY on CORS/network failure or 5xx.
+ */
+async function rwaLiveGet(endpoint, customToken = null, customUid = null, allowWorkerFallback = true) {
+  let tok = customToken !== null ? String(customToken || "").trim() : ((SKY.user && SKY.user.token) || "");
+  let uid = customUid !== null ? String(customUid || "").trim() : ((SKY.user && SKY.user.user_id) || decodeJwtUid(tok) || "4756316");
+  const fullUrl = endpoint.startsWith("http") ? endpoint : `${RWA_LIVE_API}${endpoint}`;
+
+  if (tok && isJwtExpired(tok)) tok = "";
+
+  // 1. Direct CORS-safe fetch
+  try {
+    const hdrs = { ...RWA_HEADERS, "User-ID": uid };
+    if (tok) hdrs["Authorization"] = tok;
+    const res = await fetch(fullUrl, { headers: hdrs, cache: "no-store" });
+    if (res.status === 401 || res.status === 403) {
+      return null; // Token rejected — do NOT trigger 403 on worker
+    }
+    if (res.ok) {
+      const j = await res.json().catch(() => null);
+      if (j) return j;
+    }
+    if (res.status < 500) return null;
+  } catch {
+    // Network or CORS block -> fall through to Worker
+  }
+
+  // 2. Dedicated Cloudflare Worker Fallback (for Next.js terms.json or CORS-blocked endpoints)
+  if (!allowWorkerFallback) return null;
+  try {
+    const baseEnc = encodeURIComponent(RWA_LIVE_API + "/");
+    const cookieStr = `base_url=${baseEnc}; Authorization=${tok}; User-ID=${uid}`;
+    const wUrl = `${RWA_DEDICATED_WORKER}${encodeURIComponent(fullUrl)}&cookie=${encodeURIComponent(cookieStr)}&token=${encodeURIComponent(tok)}&uid=${encodeURIComponent(uid)}&base_url=${baseEnc}`;
+    const wRes = await fetch(wUrl, { cache: "no-store" });
+    if (wRes.ok) {
+      const j = await wRes.json().catch(() => null);
+      if (j) return j;
+    }
+  } catch {}
+
+  return null;
 }
 
 function decryptAppX(encStr) {
@@ -423,7 +514,7 @@ window.dismissBackupPopup = function() {
 };
 
 // =========================================================================
-// 3. 2-STEP LIVE RWA LOGIN (PASSWORD / OTP / DIRECT TOKEN — DIRECT + WORKER)
+// 3. 2-STEP LIVE RWA LOGIN (PASSWORD / OTP / DIRECT TOKEN)
 // =========================================================================
 function openLoginFlow() {
   document.getElementById("loginStep2").classList.remove("show");
@@ -500,7 +591,7 @@ window.sendSkyOtp = async function() {
   try {
     let sent = false;
     for (const ep of [`/get/sendotp?phone=${encodeURIComponent(phone)}`, `/get/otplogin?phone=${encodeURIComponent(phone)}`]) {
-      const j = await rwaLiveGet(ep, "", "-1");
+      const j = await rwaLiveGet(ep, "", "-1", true);
       if (j && (Number(j.status) === 200 || j.status === true || /otp|sent|success/i.test(String(j.message || j.msg || "")))) {
         sent = true; break;
       }
@@ -514,8 +605,8 @@ window.sendSkyOtp = async function() {
 };
 
 async function fetchRwaLiveUserDetails(token, uid) {
-  if (!token || !uid) return null;
-  const j = await rwaLiveGet(`/get/get_user_dt?userid=${encodeURIComponent(uid)}`, token, uid);
+  if (!token || !uid || isJwtExpired(token)) return null;
+  const j = await rwaLiveGet(`/get/get_user_dt?userid=${encodeURIComponent(uid)}`, token, uid, false);
   if (j && Number(j.status) === 200 && Array.isArray(j.data) && j.data.length > 0) return j.data[0];
   return null;
 }
@@ -537,8 +628,9 @@ window.submitSkyLogin = async function() {
       token = (document.getElementById("loginJwtInput").value || "").trim().replace(/^["']|["']$/g, "").replace(/^Authorization:\s*/i, "").trim();
       uid = decodeJwtUid(token);
       if (!token || !uid) throw new Error("Valid JWT token paste karein.");
+      if (isJwtExpired(token)) throw new Error("Yeh JWT Token expire ho chuka hai!");
       const uDet = await fetchRwaLiveUserDetails(token, uid);
-      if (!uDet) throw new Error("Token expired ya invalid hai! Dobara check karein.");
+      if (!uDet) throw new Error("Token verify nahi hua (expired ya invalid hai).");
       name = uDet.name || `Student #${uid}`;
       email = uDet.email || "";
       phone = uDet.phone || "";
@@ -556,7 +648,7 @@ window.submitSkyLogin = async function() {
         `/get/verify_login_otp?username=${encodeURIComponent(ph)}&otp=${encodeURIComponent(otp)}&mydeviceid=&extra_details=1`,
         `/get/verify_login_otp?phone=${encodeURIComponent(ph)}&otp=${encodeURIComponent(otp)}`
       ]) {
-        const j = await rwaLiveGet(ep, "", "-1");
+        const j = await rwaLiveGet(ep, "", "-1", true);
         if (j && (Number(j.status) === 200 || j.status === true || j.user || j.token)) {
           const cands = [j.user, Array.isArray(j.data) ? j.data[0] : j.data, j].filter(c => c && typeof c === "object");
           for (const c of cands) {
@@ -612,12 +704,11 @@ window.submitSkyLogin = async function() {
           catStr = uDet.info_1 || "General";
           genderStr = uDet.info_2 || "Male";
         } else {
-          // Non-RWA portal student fallback (so coaching-only users can still login)
           uid = idVal.replace(/\s+/g, "").toLowerCase();
           name = idVal.includes("@") ? idVal.split("@")[0] : `Student ${idVal.slice(-4)}`;
           email = idVal.includes("@") ? idVal : "";
           phone = idVal;
-          skyToast("ℹ️ Portal Mode login (Apne RWA batches dekhne ke liye OTP ya sahi RWA password/token use karein)", "warning");
+          skyToast("ℹ️ Portal Mode login (Apne RWA batches ke liye OTP ya sahi RWA password/token use karein)", "warning");
         }
       }
     }
@@ -625,8 +716,8 @@ window.submitSkyLogin = async function() {
     if (token) syncRwaCookies(token, uid);
 
     const reg = await skyApi(`/api/v1/sky/${SKY.slug}/session-register`, "POST", {
-      user_id: uid, name, phone, device_id: getDeviceId(),
-      device_info: navigator.userAgent.slice(0, 80), referred_by: refCode
+      user_id: uid, name, phone, jwt_token: token,
+      device_id: getDeviceId(), device_info: navigator.userAgent.slice(0, 80), referred_by: refCode
     });
     if (reg.data && reg.data.banned) throw new Error(reg.data.message || "Account banned.");
 
@@ -645,6 +736,7 @@ window.submitSkyLogin = async function() {
     }
 
     saveLocalUser();
+    SKY.cloudTokensTs = 0; // force refresh cloud token pool
     localStorage.removeItem("rwa_sky_pending_ref");
     document.getElementById("loginStep1").classList.remove("show");
     document.getElementById("loginStep2").classList.remove("show");
@@ -674,6 +766,7 @@ window.confirmSkyLogout = function() {
 window.executeSkyLogout = function() {
   SKY.user = null;
   SKY.guestMode = false;
+  SKY.courseTokenMap = {};
   saveLocalUser();
   SKY.wallet = { coins: 0, refer_code: "" };
   document.cookie = "Authorization=; path=/; max-age=0";
@@ -687,6 +780,7 @@ window.executeSkyLogout = function() {
 function refreshUserUiHeaders() {
   const u = SKY.user || { name: "Guest", phone: "Tap to Login", email: "--", user_id: "" };
   const initial = (u.name || "S").charAt(0).toUpperCase();
+  const hasLiveTok = Boolean(u.token && !isJwtExpired(u.token));
   document.getElementById("homeUserName").textContent = u.name || "Student";
   document.getElementById("homeCoinCount").textContent = SKY.wallet.coins || 0;
   document.getElementById("drawerAvatarChar").textContent = initial;
@@ -697,7 +791,7 @@ function refreshUserUiHeaders() {
   document.getElementById("profFullName").textContent = u.name || "--";
   document.getElementById("profPhone").textContent = u.phone || "--";
   document.getElementById("profEmail").textContent = u.email || "--";
-  document.getElementById("profLoginMode").textContent = u.token ? "🟢 Live RWA + Vault" : (u.user_id ? "Portal Account" : "Guest");
+  document.getElementById("profLoginMode").textContent = hasLiveTok ? "🟢 Live RWA + Vault" : (u.user_id ? "Portal Account" : "Guest");
   document.getElementById("profState").textContent = u.state || "--";
   document.getElementById("profCity").textContent = u.city || "--";
   document.getElementById("profCategory").textContent = u.category || "--";
@@ -871,75 +965,113 @@ window.onActiveBannerClick = function() {
 function handleDeepLinkAction(actionType, actionVal) {
   const t = String(actionType || "").toLowerCase();
   const v = String(actionVal || "").trim();
-  if (t === "course" && v) { switchSkyView("courses"); setTimeout(() => openCourseById(v), 400); }
-  else if (t === "test_series" && v) { switchSkyView("tests"); setTimeout(() => openTestSeriesById(v), 400); }
-  else if (t === "test" && v) { switchSkyView("tests"); setTimeout(() => openTestExamById(v), 400); }
+  if (t === "course" && v) { switchSkyView("courses"); setTimeout(() => openCourseById(v), 450); }
+  else if (t === "test_series" && v) { switchSkyView("tests"); setTimeout(() => openTestSeriesById(v), 450); }
+  else if (t === "test" && v) { switchSkyView("tests"); setTimeout(() => openTestExamById(v), 450); }
   else if (t === "tab" && v) { if (VIEW_META[v]) switchSkyView(v); else openUtilityView(v); }
   else if (t === "url" && v) openExternalSmart(v);
 }
 
 // =========================================================================
-// 6. PAID CLASSES (USER'S OWN LIVE RWA PAID COURSES + AUTO COURSE VAULT)
+// 6. PAID CLASSES (EXACT OLD app.js MULTI-TOKEN + AUTO COURSE VAULT MERGE)
 // =========================================================================
 async function loadCoursesList() {
   SKY.courseNav = { level: "list", course: null, tree: null, subjects: [], topics: [], subjectId: "", topicId: "", lectures: [], statusFilter: "all" };
-  document.getElementById("coursesCrumb").textContent = "My RWA Account + Course Vault";
+  document.getElementById("coursesCrumb").textContent = "All Purchased Courses + Course Vault";
   document.getElementById("coursesHeading").textContent = "Paid Classes";
   document.getElementById("coursesBackBtn").classList.add("hidden");
   document.getElementById("lectureStatusFilters").classList.add("hidden");
 
   const body = document.getElementById("coursesListBody");
-  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading My RWA Courses & Course Vault...</div>`;
+  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Fetching All Live Batches & Course Vault...</div>`;
 
   const uid = SKY.user ? SKY.user.user_id : "";
-  const tok = SKY.user ? (SKY.user.token || "") : "";
+  const tok = (SKY.user && SKY.user.token && !isJwtExpired(SKY.user.token)) ? SKY.user.token : "";
 
-  // Parallel fetch: Backend (Course Vault + Live) + Browser Live RWA (user's own purchased courses)
-  const liveClientPromise = (tok && uid) ? (async () => {
-    const out = [];
-    for (const ep of [`/get/mycourseweb?userid=${encodeURIComponent(uid)}`, `/get/mycourse?userid=${encodeURIComponent(uid)}`]) {
-      const j = await rwaLiveGet(ep, tok, uid);
-      const arr = (j && Array.isArray(j.data)) ? j.data : [];
-      if (arr.length) { out.push(...arr); break; }
-    }
-    return out;
-  })() : Promise.resolve([]);
-
-  const [res, liveUserCourses] = await Promise.all([
+  // Step 1: Parallel fetch Backend (Course Vault + Access Rules + Enrollments) & Cloud Token Pool
+  const [res, allTokens] = await Promise.all([
     skyApi(`/api/v1/sky/${SKY.slug}/paid-courses?user_id=${encodeURIComponent(uid)}&token=${encodeURIComponent(tok)}`),
-    liveClientPromise
+    getAllTokensForCourses(false)
   ]);
 
+  const rulesMap = (res.ok && res.data.access_rules) || {};
+  const enrolledMap = (res.ok && res.data.enrollments) || {};
   const map = new Map();
-  ((res.ok && res.data.courses) || []).forEach(c => map.set(String(c.course_id), c));
+  const seenNames = new Set();
 
-  // Merge user's own live purchased batches from browser/worker directly (guaranteed visibility!)
-  (liveUserCourses || []).forEach(it => {
-    const cid = String(it.id || it.course_id || it.batch_id || "").trim();
+  // Add Course Vault batches first
+  ((res.ok && res.data.courses) || []).forEach(c => {
+    const cid = String(c.course_id || "").trim();
     if (!cid) return;
-    const title = it.course_name || it.title || it.name || `Batch #${cid}`;
-    const logo = String(it.course_thumbnail || it.exam_logo || it.image || "").replace(/\\\//g, "/");
-    if (map.has(cid)) {
-      const ex = map.get(cid);
-      ex.source = "vault_and_live";
-      ex.is_enrolled = true;
-      ex.user_owned_live = true;
-      if (!ex.exam_logo && logo) ex.exam_logo = logo;
-    } else {
-      map.set(cid, {
-        course_id: cid, course_name: title,
-        category: it.exam_name || it.category || "My RWA Paid Batch",
-        exam_logo: logo, price_inr: Number(it.price || 0), mrp_inr: 0,
-        validity_days: 365, access_mode: "paid", demo_count: 5,
-        flash_sale_ends_ts: 0, flash_sale_label: "",
-        is_enrolled: true, user_owned_live: true,
-        enrollment: { expires_at: "RWA Account Active", days_left: 365 },
-        total_videos: Number(it.total_videos || it.video_count || 0),
-        test_series_id: String(it.test_series_id || ""),
-        source: "live_server", created_ts: Math.floor(Date.now() / 1000)
-      });
-    }
+    map.set(cid, c);
+    if (c.course_name) seenNames.add(String(c.course_name).trim().toLowerCase());
   });
+
+  // Step 2: Exact Old app.js Multi-Token Merge (User Token + Cloud Server Pool Tokens!)
+  for (const tokObj of allTokens) {
+    const tUid = tokObj.userId || decodeJwtUid(tokObj.token) || "4756316";
+    let fetchedArr = [];
+    for (const ep of [`/get/mycourseweb?userid=${encodeURIComponent(tUid)}`, `/get/mycourse?userid=${encodeURIComponent(tUid)}`]) {
+      const j = await rwaLiveGet(ep, tokObj.token, tUid, false);
+      const arr = (j && Array.isArray(j.data)) ? j.data : [];
+      if (arr.length > 0) {
+        fetchedArr = arr;
+        break; // Found batches on mycourseweb — skip second endpoint (avoids unnecessary 401!)
+      }
+    }
+
+    fetchedArr.forEach(it => {
+      if (!it || typeof it !== "object") return;
+      const cid = String(it.id || it.course_id || it.batch_id || "").trim();
+      const title = String(it.course_name || it.title || it.name || `Batch #${cid}`).trim();
+      const nameKey = title.toLowerCase();
+      if (!cid) return;
+
+      // Bind this exact course_id to the working token object!
+      if (!SKY.courseTokenMap[cid] || !tokObj.isCloudPool) {
+        SKY.courseTokenMap[cid] = tokObj;
+      }
+
+      const logo = String(it.course_thumbnail || it.exam_logo || it.image || "").replace(/\\\//g, "/");
+      const rule = rulesMap[cid] || {};
+      const enr = enrolledMap[cid] || null;
+
+      if (map.has(cid)) {
+        const ex = map.get(cid);
+        ex.source = "vault_and_live";
+        if (!tokObj.isCloudPool) {
+          ex.is_enrolled = true;
+          ex.user_owned_live = true;
+        }
+        if (!ex.exam_logo && logo) ex.exam_logo = logo;
+      } else if (!seenNames.has(nameKey)) {
+        seenNames.add(nameKey);
+        const mode = String(rule.access_mode || "free").toLowerCase();
+        const isUserOwn = !tokObj.isCloudPool;
+        const unlocked = isUserOwn || Boolean(enr) || mode === "free";
+        map.set(cid, {
+          course_id: cid,
+          course_name: title,
+          category: it.exam_name || it.category || (isUserOwn ? "My RWA Paid Batch" : "Cloud Server"),
+          exam_logo: logo,
+          price_inr: Number(rule.price_inr !== undefined ? rule.price_inr : (it.price || 0)),
+          mrp_inr: Number(rule.mrp_inr || 0),
+          validity_days: Number(rule.validity_days || 365),
+          access_mode: isUserOwn ? "free" : mode,
+          demo_count: Number(rule.demo_count || 5),
+          flash_sale_ends_ts: Number(rule.flash_sale_ends_ts || 0),
+          flash_sale_label: String(rule.flash_sale_label || ""),
+          is_enrolled: unlocked,
+          user_owned_live: isUserOwn,
+          enrollment: enr || (isUserOwn ? { expires_at: "RWA Account Active", days_left: 365 } : null),
+          total_videos: Number(it.total_videos || it.video_count || 0),
+          test_series_id: String(it.test_series_id || ""),
+          source: isUserOwn ? "live_server" : "cloud_pool",
+          created_ts: Math.floor(Date.now() / 1000)
+        });
+      }
+    });
+  }
 
   SKY.coursesCache = Array.from(map.values()).sort((a, b) => (b.user_owned_live ? 1 : 0) - (a.user_owned_live ? 1 : 0));
   SKY.combosCache = (res.ok && res.data.combos) || [];
@@ -961,13 +1093,15 @@ async function loadCoursesList() {
   if (!SKY.coursesCache.length) {
     body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500 space-y-2">
       <div>Koi Paid Course nahi mila.</div>
-      <div class="text-[11px] font-normal">Apne RWA account (OTP / Password / Token) se login karein ya Admin Panel → MongoDB mein Course Vault URL add karein.</div>
+      <div class="text-[11px] font-normal">Apne RWA account (OTP / Password / Fresh Token) se login karein ya Admin Panel → MongoDB mein apna Course Vault URL add karein.</div>
     </div>`;
     return;
   }
 
   body.innerHTML = SKY.coursesCache.map((c, idx) => {
-    const srcTag = c.source === "live_server" ? "🟢 My RWA Live" : (c.source === "vault_and_live" ? "⚡ Live + Vault" : "☁️ Course Vault");
+    const srcTag = c.source === "live_server" ? "🟢 My RWA Live"
+      : (c.source === "cloud_pool" ? "🌐 Cloud Server"
+        : (c.source === "vault_and_live" ? "⚡ Live + Vault" : "☁️ Course Vault"));
     const accessBadge = c.is_enrolled
       ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✅ Unlocked</span>`
       : (c.access_mode === "demo"
@@ -1034,16 +1168,19 @@ window.openCourseByIdx = async function(idx) {
   const res = await skyApi(`/api/v1/sky/${SKY.slug}/vault-course/${encodeURIComponent(c.course_id)}/tree`);
   let tree = (res.ok && res.data) ? res.data : { subjects: [], topics: [], lectures: [] };
 
-  // Also fetch Live RWA Subjects if user has token and vault subjects empty (or live course)
-  if ((!tree.subjects || !tree.subjects.length) && SKY.user && SKY.user.token) {
-    const j = await rwaLiveGet(`/get/allsubjectfrmlivecourseclass?courseid=${encodeURIComponent(c.course_id)}&start=-1`);
-    if (j && Array.isArray(j.data) && j.data.length) {
-      tree.subjects = j.data.map(s => ({
-        subject_id: String(s.subjectid || s.id),
-        subject_name: s.subject_name || s.subjectname || "Subject",
-        subject_logo: String(s.subject_logo || "").replace(/\\\//g, "/"),
-        _live: true
-      }));
+  // Fetch Live RWA Subjects using this course's exact bound token (exact old app.js flow!)
+  if (!tree.subjects || !tree.subjects.length) {
+    const bound = getCourseBoundToken(c.course_id);
+    if (bound && bound.token) {
+      const j = await rwaLiveGet(`/get/allsubjectfrmlivecourseclass?courseid=${encodeURIComponent(c.course_id)}&start=-1`, bound.token, bound.userId, false);
+      if (j && Array.isArray(j.data) && j.data.length) {
+        tree.subjects = j.data.map(s => ({
+          subject_id: String(s.subjectid || s.id),
+          subject_name: s.subject_name || s.subjectname || "Subject",
+          subject_logo: String(s.subject_logo || "").replace(/\\\//g, "/"),
+          _live: true
+        }));
+      }
     }
   }
 
@@ -1076,7 +1213,7 @@ function renderCourseSubjects(subjects) {
 window.openCourseSubjectByIdx = async function(idx) {
   const s = SKY.courseNav.subjects[idx];
   if (!s) return;
-  const subId = s.subject_id, subName = s.subject_name, isLive = Boolean(s._live);
+  const subId = s.subject_id, subName = s.subject_name;
   SKY.courseNav.subjectId = subId;
   document.getElementById("coursesHeading").textContent = subName;
 
@@ -1086,15 +1223,18 @@ window.openCourseSubjectByIdx = async function(idx) {
   const tree = SKY.courseNav.tree || { topics: [], lectures: [] };
   let topics = (tree.topics || []).filter(t => String(t.subject_id) === String(subId));
 
-  if (!topics.length && (isLive || (SKY.user && SKY.user.token))) {
-    const j = await rwaLiveGet(`/get/alltopicfrmlivecourseclass?courseid=${encodeURIComponent(SKY.courseNav.course.course_id)}&subjectid=${encodeURIComponent(subId)}&start=-1`);
-    if (j && Array.isArray(j.data) && j.data.length) {
-      topics = j.data.map(t => ({
-        topic_id: String(t.topicid || t.id),
-        subject_id: subId,
-        topic_name: t.topic_name || t.topicname || "Topic",
-        _live: true
-      }));
+  if (!topics.length) {
+    const bound = getCourseBoundToken(SKY.courseNav.course.course_id);
+    if (bound && bound.token) {
+      const j = await rwaLiveGet(`/get/alltopicfrmlivecourseclass?courseid=${encodeURIComponent(SKY.courseNav.course.course_id)}&subjectid=${encodeURIComponent(subId)}&start=-1`, bound.token, bound.userId, false);
+      if (j && Array.isArray(j.data) && j.data.length) {
+        topics = j.data.map(t => ({
+          topic_id: String(t.topicid || t.id),
+          subject_id: subId,
+          topic_name: t.topic_name || t.topicname || "Topic",
+          _live: true
+        }));
+      }
     }
   }
 
@@ -1124,27 +1264,33 @@ window.openCourseTopicByIdx = async function(tidx) {
 
   let lecs = ((SKY.courseNav.tree && SKY.courseNav.tree.lectures) || []).filter(l => String(l.topic_id) === String(t.topic_id));
 
-  if (!lecs.length && (t._live || (SKY.user && SKY.user.token))) {
+  if (!lecs.length) {
     const c = SKY.courseNav.course;
-    const j = await rwaLiveGet(`/get/livecourseclassbycoursesubtopconceptapiv3?courseid=${encodeURIComponent(c.course_id)}&subjectid=${encodeURIComponent(SKY.courseNav.subjectId)}&topicid=${encodeURIComponent(t.topic_id)}&conceptid=1&start=0`);
-    if (j && Array.isArray(j.data) && j.data.length) {
-      lecs = j.data.map((l, i) => {
-        const qMap = extractQualitiesFromItem(l);
-        const bestQ = qMap["720p"] || Object.values(qMap)[0] || "";
-        return {
-          lecture_id: String(l.id || i),
-          seq_code: String(i + 1).padStart(3, "0"),
-          title: l.Title || `Class #${i + 1}`,
-          date_and_time: l.date_and_time || "",
-          thumbnail: String(l.thumbnail || "").replace(/\\\//g, "/"),
-          stream_type: (!bestQ.startsWith("http") && bestQ.length >= 10 && bestQ.length <= 15) ? "youtube" : "hls",
-          stream_source: bestQ,
-          qualities: qMap,
-          pdf1_url: resolvePdfUrl(l.pdf_link || l.ypdf_link, l.ypdf_link2),
-          pdf2_url: resolvePdfUrl(l.pdf_link2, l.ypdf_link2),
-          _live: true
-        };
-      });
+    const bound = getCourseBoundToken(c.course_id);
+    if (bound && bound.token) {
+      const j = await rwaLiveGet(
+        `/get/livecourseclassbycoursesubtopconceptapiv3?courseid=${encodeURIComponent(c.course_id)}&subjectid=${encodeURIComponent(SKY.courseNav.subjectId)}&topicid=${encodeURIComponent(t.topic_id)}&conceptid=1&start=0`,
+        bound.token, bound.userId, false
+      );
+      if (j && Array.isArray(j.data) && j.data.length) {
+        lecs = j.data.map((l, i) => {
+          const qMap = extractQualitiesFromItem(l);
+          const bestQ = qMap["720p"] || Object.values(qMap)[0] || "";
+          return {
+            lecture_id: String(l.id || i),
+            seq_code: String(i + 1).padStart(3, "0"),
+            title: l.Title || `Class #${i + 1}`,
+            date_and_time: l.date_and_time || "",
+            thumbnail: String(l.thumbnail || "").replace(/\\\//g, "/"),
+            stream_type: (!bestQ.startsWith("http") && bestQ.length >= 10 && bestQ.length <= 15) ? "youtube" : "hls",
+            stream_source: bestQ,
+            qualities: qMap,
+            pdf1_url: resolvePdfUrl(l.pdf_link || l.ypdf_link, l.ypdf_link2),
+            pdf2_url: resolvePdfUrl(l.pdf_link2, l.ypdf_link2),
+            _live: true
+          };
+        });
+      }
     }
   }
   renderCourseLectures(lecs);
@@ -1282,30 +1428,28 @@ async function loadTestsList(filterMode = "all") {
   body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading Live Test Series & MongoDB Backup Vault...</div>`;
 
   const uid = SKY.user ? SKY.user.user_id : "";
-  const tok = SKY.user ? (SKY.user.token || "") : "";
+  const primary = await getPrimaryLiveToken();
   const isFree = filterMode === "free";
 
-  // Parallel: Backend (Live + MongoDB Backup + Admin Rules) + Direct Browser/Worker Live RWA Series
   const liveSeriesPromise = (async () => {
     const epBase = isFree ? "/get/quiz_test_series?start=" : "/get/test_series?start=";
     const suffix = isFree ? "&exam_id=" : "&search=&client_api_url=&exam_id=";
     const [p0, p10, p20] = await Promise.all([
-      rwaLiveGet(`${epBase}0${suffix}`),
-      rwaLiveGet(`${epBase}10${suffix}`),
-      rwaLiveGet(`${epBase}20${suffix}`)
+      rwaLiveGet(`${epBase}0${suffix}`, primary.token, primary.userId, false),
+      rwaLiveGet(`${epBase}10${suffix}`, primary.token, primary.userId, false),
+      rwaLiveGet(`${epBase}20${suffix}`, primary.token, primary.userId, false)
     ]);
     return [...((p0 && p0.data) || []), ...((p10 && p10.data) || []), ...((p20 && p20.data) || [])];
   })();
 
   const [res, liveClientSeries] = await Promise.all([
-    skyApi(`/api/v1/sky/${SKY.slug}/paid-tests?user_id=${encodeURIComponent(uid)}&token=${encodeURIComponent(tok)}&mode=${encodeURIComponent(filterMode)}`),
+    skyApi(`/api/v1/sky/${SKY.slug}/paid-tests?user_id=${encodeURIComponent(uid)}&token=${encodeURIComponent(primary.token)}&mode=${encodeURIComponent(filterMode)}`),
     liveSeriesPromise
   ]);
 
   const seriesMap = new Map();
   ((res.ok && res.data.test_series) || []).forEach(s => seriesMap.set(String(s.series_id), s));
 
-  // Merge browser-side live series if backend didn't already get them
   (liveClientSeries || []).forEach(it => {
     if (!it || typeof it !== "object") return;
     const sid = String(it.id || it.series_id || "").trim();
@@ -1414,10 +1558,10 @@ window.openTestSeriesByIdx = async function(idx) {
   const body = document.getElementById("testsListBody");
   body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Fetching Test Folders (Live + MongoDB Backup)...</div>`;
 
-  const uid = SKY.user ? SKY.user.user_id : "";
+  const primary = await getPrimaryLiveToken();
   const [vRes, liveRes] = await Promise.all([
-    skyApi(`/api/v1/sky/${SKY.slug}/vault-test-folders/${encodeURIComponent(s.series_id)}?user_id=${encodeURIComponent(uid)}`),
-    rwaLiveGet(`/get/testseries_subjects?testseries_id=${encodeURIComponent(s.series_id)}`)
+    skyApi(`/api/v1/sky/${SKY.slug}/vault-test-folders/${encodeURIComponent(s.series_id)}?user_id=${encodeURIComponent(primary.userId)}`),
+    rwaLiveGet(`/get/testseries_subjects?testseries_id=${encodeURIComponent(s.series_id)}`, primary.token, primary.userId, false)
   ]);
 
   const seen = new Set(), folders = [];
@@ -1456,10 +1600,10 @@ async function openTestFolder(subId, subName) {
   const body = document.getElementById("testsListBody");
   body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading Mock Tests (Live + MongoDB Backup)...</div>`;
 
-  const uid = (SKY.user && SKY.user.user_id) || "4756316";
+  const primary = await getPrimaryLiveToken();
   const [vRes, liveRes] = await Promise.all([
-    skyApi(`/api/v1/sky/${SKY.slug}/vault-test-titles/${encodeURIComponent(s.series_id)}?subject_id=${encodeURIComponent(subId)}&user_id=${encodeURIComponent(uid)}`),
-    rwaLiveGet(`/get/test_titlev2?testseriesid=${encodeURIComponent(s.series_id)}&subject_id=${encodeURIComponent(subId)}&chapter_id=-1&userid=${encodeURIComponent(uid)}&search=&start=-1`)
+    skyApi(`/api/v1/sky/${SKY.slug}/vault-test-titles/${encodeURIComponent(s.series_id)}?subject_id=${encodeURIComponent(subId)}&user_id=${encodeURIComponent(primary.userId)}`),
+    rwaLiveGet(`/get/test_titlev2?testseriesid=${encodeURIComponent(s.series_id)}&subject_id=${encodeURIComponent(subId)}&chapter_id=-1&userid=${encodeURIComponent(primary.userId)}&search=&start=-1`, primary.token, primary.userId, false)
   ]);
 
   const liveArr = (liveRes && (liveRes.data || liveRes.test_titles)) || [];
@@ -1517,7 +1661,7 @@ window.testsGoBack = function() {
 };
 
 // =========================================================================
-// 8. 99% TRANSPARENT BORDERLESS VIDEO PLAYER + HLS TOKEN LOADER + 3-STATE
+// 8. 99% TRANSPARENT BORDERLESS VIDEO PLAYER + HLS LOADER + TOKEN FALLBACK
 // =========================================================================
 class SkyHlsLoader extends Hls.DefaultConfig.loader {
   load(ctx, cfg, cb) {
@@ -1574,7 +1718,6 @@ async function openSkyPlayer(lec, list = [], course = {}) {
   updatePlayerStatusBtn();
   closeInlinePlayerPdf();
 
-  // Up Next list
   const upList = document.getElementById("playerUpNextList");
   const curIdx = list.findIndex(x => x.lecture_id === lec.lecture_id);
   const nextItems = curIdx >= 0 ? list.slice(curIdx + 1, curIdx + 12) : [];
@@ -1584,29 +1727,40 @@ async function openSkyPlayer(lec, list = [], course = {}) {
       <span class="text-xs font-black text-blue-400">▶</span>
     </div>`).join("") : `<div class="text-xs text-slate-500 text-center py-4">Yeh is topic ki aakhri class hai.</div>`;
 
-  // JIT Live RWA fetchVideoDetailsById if live class or missing stream_source (exact Web-main/app.js logic!)
-  if ((lec._live || !lec.stream_source) && SKY.user && SKY.user.token && course && course.course_id && lec.lecture_id) {
-    const j = await rwaLiveGet(`/get/fetchVideoDetailsById?course_id=${encodeURIComponent(course.course_id)}&video_id=${encodeURIComponent(lec.lecture_id)}&ytflag=0&folder_wise_course=0&lc_app_api_url=`);
-    const fresh = j && j.data;
-    if (fresh && typeof fresh === "object") {
-      const fMap = extractQualitiesFromItem(fresh);
-      if (Object.keys(fMap).length) {
-        lec.qualities = { ...(lec.qualities || {}), ...fMap };
-        const bestUrl = lec.qualities["720p"] || Object.values(lec.qualities)[0];
-        lec.stream_source = bestUrl;
-        lec.stream_type = (!bestUrl.startsWith("http") && bestUrl.length >= 10 && bestUrl.length <= 15) ? "youtube" : "hls";
+  // Exact Old app.js JIT fetchVideoDetailsById with Bound Token -> Pool Token Fallback!
+  if ((lec._live || !lec.stream_source) && course && course.course_id && lec.lecture_id) {
+    const videoEp = `/get/fetchVideoDetailsById?course_id=${encodeURIComponent(course.course_id)}&video_id=${encodeURIComponent(lec.lecture_id)}&ytflag=0&folder_wise_course=0&lc_app_api_url=`;
+    const bound = getCourseBoundToken(course.course_id);
+    const tryList = [];
+    if (bound && bound.token) tryList.push(bound);
+    (await getAllTokensForCourses(false)).forEach(t => {
+      if (!bound || t.token !== bound.token) tryList.push(t);
+    });
+
+    for (const tk of tryList) {
+      const j = await rwaLiveGet(videoEp, tk.token, tk.userId, false);
+      const fresh = j && j.data;
+      if (fresh && typeof fresh === "object") {
+        const fMap = extractQualitiesFromItem(fresh);
+        if (Object.keys(fMap).length) {
+          SKY.courseTokenMap[String(course.course_id)] = tk;
+          lec.qualities = { ...(lec.qualities || {}), ...fMap };
+          const bestUrl = lec.qualities["720p"] || Object.values(lec.qualities)[0];
+          lec.stream_source = bestUrl;
+          lec.stream_type = (!bestUrl.startsWith("http") && bestUrl.length >= 10 && bestUrl.length <= 15) ? "youtube" : "hls";
+          const p1 = resolvePdfUrl(fresh.pdf_link || fresh.ypdf_link, fresh.ypdf_link2);
+          const p2 = resolvePdfUrl(fresh.pdf_link2, fresh.ypdf_link2);
+          if (p1 && !lec.pdf1_url) lec.pdf1_url = p1;
+          if (p2 && !lec.pdf2_url) lec.pdf2_url = p2;
+          break;
+        }
       }
-      const p1 = resolvePdfUrl(fresh.pdf_link || fresh.ypdf_link, fresh.ypdf_link2);
-      const p2 = resolvePdfUrl(fresh.pdf_link2, fresh.ypdf_link2);
-      if (p1 && !lec.pdf1_url) lec.pdf1_url = p1;
-      if (p2 && !lec.pdf2_url) lec.pdf2_url = p2;
     }
   }
 
   document.getElementById("playerBtnPdf1").classList.toggle("hidden", !lec.pdf1_url);
   document.getElementById("playerBtnPdf2").classList.toggle("hidden", !lec.pdf2_url);
 
-  // Build server quality buttons if multiple qualities exist
   const qWrap = document.getElementById("playerQualityWrap");
   const qBtns = document.getElementById("playerQualityBtns");
   const qKeys = Object.keys(lec.qualities || {});
@@ -2192,14 +2346,15 @@ window.launchUnifiedTestByIdx = async function(idx) {
 
   let rawQuestions = [];
   let loadedFrom = "live";
+  const primary = await getPrimaryLiveToken();
 
-  // 1. Try Live test_questions_url (Direct + Worker Raw Proxy)
+  // 1. Live test_questions_url (Direct -> Raw Proxy)
   const rawQUrlField = t.test_questions_url || t.questions_url || "";
   const qUrl = decryptAppX(String(rawQUrlField));
   if (qUrl && qUrl.startsWith("http")) {
     for (const u of [qUrl, `${HLS_SEG_PROXY}${encodeURIComponent(qUrl)}`]) {
       try {
-        const r = await fetch(u);
+        const r = await fetch(u, { cache: "no-store" });
         if (r.ok) {
           const j = await r.json();
           const arr = Array.isArray(j) ? j : (j.data || j.questions || []);
@@ -2209,11 +2364,11 @@ window.launchUnifiedTestByIdx = async function(idx) {
     }
   }
 
-  // 2. Try Next.js terms.json / attempt.json via Dedicated Worker (same as tcs-engine.js)
+  // 2. Next.js terms.json / attempt.json via Dedicated Worker
   if (!rawQuestions.length && sid) {
     for (const kind of ["terms.json", "attempt.json"]) {
       const target = `https://rojgarwithankit.co.in/_next/data/${NEXT_BUILD_ID}/test-series/${sid}/test-ssc/${tid}/${kind}?id=${sid}&testId=${tid}`;
-      const j = await rwaLiveGet(target);
+      const j = await rwaLiveGet(target, primary.token, primary.userId, true);
       if (j && j.buildId && j.buildId !== NEXT_BUILD_ID) {
         NEXT_BUILD_ID = j.buildId;
         localStorage.setItem("rwa_next_build_id", NEXT_BUILD_ID);
@@ -2228,7 +2383,7 @@ window.launchUnifiedTestByIdx = async function(idx) {
           const q2 = decryptAppX(String(j.pageProps.test.test_questions_url));
           if (q2 && q2.startsWith("http")) {
             try {
-              const r = await fetch(`${HLS_SEG_PROXY}${encodeURIComponent(q2)}`);
+              const r = await fetch(`${HLS_SEG_PROXY}${encodeURIComponent(q2)}`, { cache: "no-store" });
               if (r.ok) {
                 const jq = await r.json();
                 rawQuestions = Array.isArray(jq) ? jq : (jq.data || jq.questions || []);
@@ -2241,7 +2396,7 @@ window.launchUnifiedTestByIdx = async function(idx) {
     }
   }
 
-  // 3. Automatic MongoDB Backup Fallback (`vault_test_data` — rescues deleted live tests!)
+  // 3. Automatic MongoDB Backup Fallback (`vault_test_data`)
   if (!rawQuestions.length) {
     const vRes = await skyApi(`/api/v1/sky/${SKY.slug}/vault-test-data/${encodeURIComponent(tid)}`);
     if (vRes.ok && vRes.data.test_data && Array.isArray(vRes.data.test_data.questions) && vRes.data.test_data.questions.length) {
@@ -2778,7 +2933,9 @@ window.runGlobalSkySearch = function(q) {
 (async function initRwaSkyPortal() {
   resolveApiAndSlug();
   loadLocalUser();
-  if (SKY.user && SKY.user.token) syncRwaCookies(SKY.user.token, SKY.user.user_id);
+  if (SKY.user && SKY.user.token && !isJwtExpired(SKY.user.token)) {
+    syncRwaCookies(SKY.user.token, SKY.user.user_id);
+  }
   refreshUserUiHeaders();
   await bootstrapSkyApp();
 
