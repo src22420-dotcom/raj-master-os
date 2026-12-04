@@ -102,9 +102,15 @@
       border: 1.5px solid #fff;
     }
 
-    /* SCREENS */
-    .sky-view { display: none; flex: 1; flex-direction: column; padding-bottom: 92px; }
+    /* SCREENS (SCROLL FIX FOR BOTTOM FLOATING BAR) */
+    .sky-view {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      padding-bottom: calc(115px + env(safe-area-inset-bottom, 0px)) !important;
+    }
     .sky-view.active { display: flex; animation: fadeUp 0.2s ease; }
+    #viewProgress.sky-view { padding-bottom: 0 !important; }
     @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
     /* EXACT 2-STEP LOGIN SCREENS */
@@ -240,7 +246,7 @@
       background: linear-gradient(180deg, #1b2234 0%, #0b142d 28%, #070e24 100%);
       color: #fff;
       flex: 1;
-      padding-bottom: 92px;
+      padding-bottom: calc(115px + env(safe-area-inset-bottom, 0px)) !important;
     }
     .prog-tab-btn {
       padding: 8px 14px;
