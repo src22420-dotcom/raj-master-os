@@ -87,7 +87,7 @@
         <button onclick="showTab('users')" data-tab="users" class="nav-pill">👥 Users & Ban</button>
         <button onclick="showTab('notify')" data-tab="notify" class="nav-pill">🔔 Notify & Banners</button>
         <button onclick="showTab('desk')" data-tab="desk" class="nav-pill">🆘 Support/Req/Rev</button>
-        <button onclick="showTab('hub')" data-tab="hub" class="nav-pill">📚 Hub & Quiz</button>
+        <button onclick="showTab('hub')" data-tab="hub" class="nav-pill">📄 PDFs & Cards</button>
         <button onclick="showTab('social')" data-tab="social" class="nav-pill">🌐 Join Us & Popup</button>
         <button onclick="showTab('system')" data-tab="system" class="nav-pill">⚙️ MongoDB & OS</button>
       </div>
@@ -277,7 +277,7 @@
                 <option value="course">💻 Open Specific Course (Enter Course ID)</option>
                 <option value="test_series">📋 Open Test Series (Enter Series ID)</option>
                 <option value="test">📝 Open Mock Test (Enter Exam ID)</option>
-                <option value="tab">📱 Open App Screen (courses/tests/refer/daily_quiz)</option>
+                <option value="tab">📱 Open App Screen (courses/tests/refer/pdf_notes)</option>
                 <option value="url">🌐 External URL</option>
               </select>
             </div>
@@ -326,25 +326,21 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 7: STUDY HUB (VACANCY, SYLLABUS, BOOKS, PDF NOTES, FLASHCARDS, DAILY QUIZ) ==================== -->
+      <!-- ==================== TAB 7: STUDY HUB (PDF CLASS NOTES & FLASHCARDS) ==================== -->
       <section id="tab_hub" class="tab-sec space-y-4">
         <div class="card space-y-3">
-          <h2 class="font-black text-base text-sky-400">📚 Add Content to Home Grid Utilities</h2>
+          <h2 class="font-black text-base text-sky-400">📄 Add PDF Class Notes & Revision Flashcards</h2>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select id="hubType" onchange="loadHubItems()" class="inp">
-              <option value="vacancies">💼 New Vacancy</option>
-              <option value="syllabus">📝 Syllabus / PYQ</option>
-              <option value="books">📚 Books / E-Books</option>
               <option value="pdf_notes">📄 PDF Class Notes</option>
               <option value="flashcards">🃏 Revision Flashcards</option>
-              <option value="daily_quiz">⏱️ Daily Quiz (JSON)</option>
             </select>
             <input id="hubTitle" type="text" placeholder="Title / Flashcard Question" class="inp">
             <input id="hubCat" type="text" placeholder="Category (e.g. SSC GD / Maths)" class="inp">
           </div>
-          <input id="hubSub" type="text" placeholder="Short Subtitle / Last Date" class="inp">
-          <input id="hubUrl" type="text" placeholder="PDF / Drive / Official Link (Optional)" class="inp">
-          <textarea id="hubContent" rows="3" placeholder="Details / Flashcard Answer / OR Daily Quiz JSON: [{&quot;q&quot;:&quot;?&quot;,&quot;opts&quot;:[&quot;A&quot;,&quot;B&quot;,&quot;C&quot;,&quot;D&quot;],&quot;ans&quot;:0}]" class="inp font-mono text-xs"></textarea>
+          <input id="hubSub" type="text" placeholder="Short Subtitle" class="inp">
+          <input id="hubUrl" type="text" placeholder="PDF / Google Drive Link (Optional)" class="inp">
+          <textarea id="hubContent" rows="3" placeholder="Details / Flashcard Answer..." class="inp text-xs"></textarea>
           <label class="flex items-center gap-2 text-xs font-bold text-emerald-400 cursor-pointer">
             <input id="hubNotify" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>🔔 Auto-Notify Users</span>
           </label>
@@ -845,7 +841,7 @@
       if (res.ok) { toast("⭐ Review Updated!", "success"); loadDeskTab(); }
     }
 
-    // ---- TAB 7: STUDY HUB ----
+    // ---- TAB 7: STUDY HUB (PDF CLASS NOTES & FLASHCARDS) ----
     async function loadHubItems() {
       const ht = document.getElementById("hubType").value;
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/hub?hub_type=${encodeURIComponent(ht)}`);
@@ -859,14 +855,10 @@
     async function saveHubItem() {
       const hub_type = document.getElementById("hubType").value;
       const rawContent = document.getElementById("hubContent").value.trim();
-      let quiz_json = [];
-      if (hub_type === "daily_quiz" && rawContent.startsWith("[")) {
-        try { quiz_json = JSON.parse(rawContent); } catch { return toast("Invalid Daily Quiz JSON!", "error"); }
-      }
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/hub`, "POST", {
         hub_type, title: document.getElementById("hubTitle").value.trim(), category: document.getElementById("hubCat").value.trim() || "General",
         subtitle: document.getElementById("hubSub").value.trim(), url: document.getElementById("hubUrl").value.trim(),
-        content: rawContent, quiz_json, send_auto_notify: document.getElementById("hubNotify").checked
+        content: rawContent, quiz_json: [], send_auto_notify: document.getElementById("hubNotify").checked
       });
       if (res.ok) { document.getElementById("hubTitle").value = ""; document.getElementById("hubContent").value = ""; toast("✅ Hub Item Published!", "success"); loadHubItems(); }
     }
