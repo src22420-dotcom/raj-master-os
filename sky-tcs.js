@@ -1,46 +1,46 @@
 // =========================================================================
-// RAJ PROJECT — ULTRA-PRO TCS CBT ENGINE | FILE 3/4: sky-tcs.js
-// Permanent Fixes:
-//  - Bulletproof Section Name Resolver (Auto __NEXT_DATA__ + buildId Refresh
-//    + Multi-Key Vault Parser + Smart Subject Fallback — Zero "Section 209" Bug!)
-//  - Fresh Link Fetching + Local IDB Offline Resilience + Multi-Worker 502 Cooldown
-//  - Clean "Cloud" Labels & Polished Server-Connecting Loader
-//  - Full TCS CBT: Optional Subjects, Sectional Timing, Pause/Resume, Strict Mode,
+// RAJ PROJECT — PERMANENT FIXED TCS CBT ENGINE | sky-tcs.js
+// Exact tcs-engine_2.js Architecture + Permanent Section Name Fix:
+//  - Exact Multi-Worker terms.json / attempt.json + Auto __NEXT_DATA__ buildId
+//  - Exact Cloud Vault (pdfsownlaoder) + Secondary Vault + Local IDB Cache
+//  - Zero Duplicate "Computer" / "Section 209" Bug (Strict Word-Boundary Scorer)
+//  - Optional Subjects, Sectional Timing, Pause/Resume, Strict Real-Exam Mode,
 //    Night Exam, 4-Colour Heatmap, Cut-Off, All-India Leaderboard & PNG Scorecard
 // =========================================================================
 
-let SKY_NEXT_BUILD_ID = localStorage.getItem("rwa_next_build_id") || "TDvVxPHlB8LGPavKJeaEV";
-const SKY_TERMS_WORKERS = [
+let NEXT_BUILD_ID = localStorage.getItem("rwa_next_build_id") || "TDvVxPHlB8LGPavKJeaEV";
+const RWA_TERMS_WORKERS = [
   "https://test.src22420.workers.dev/?url=",
   "https://proplayer.allswbatch22.workers.dev/proxy?url="
 ];
-const SKY_PAUSED_TESTS_KEY = "rwa_paused_tests_v1";
+const SKY_RAW_PROXY_URL = "https://proplayer.allswbatch22.workers.dev/proxy?url=";
+const PAUSED_TESTS_STORAGE_KEY = "rwa_paused_tests_v1";
 const SKY_OFFLINE_SUBMIT_QUEUE_KEY = "rwa_offline_submit_queue_v1";
 const SKY_VAULT_BACKEND_BASE = "https://pdfsownlaoder.onrender.com";
-const _skyWorkerDownUntil = {};
+const _workerDownUntil = {};
 
-(function injectSkyTcsDynamicStyles() {
-  if (document.getElementById("sky-tcs-exact-styles")) return;
+(function injectExactTcsStyles() {
+  if (document.getElementById("tcs-exact-fix-styles")) return;
   const st = document.createElement("style");
-  st.id = "sky-tcs-exact-styles";
+  st.id = "tcs-exact-fix-styles";
   st.innerHTML = `
-    .tcs-sec-heading { font-size: 14.5px; font-weight: 800; color: #1a237e; margin: 8px 0 10px 0; padding-bottom: 7px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px; }
-    #subjects-selection-container { display: flex !important; flex-direction: column !important; gap: 9px !important; width: 100% !important; margin-bottom: 12px !important; }
-    .tcs-sub-row { width: 100% !important; display: flex !important; justify-content: space-between !important; align-items: center !important; padding: 12px 14px !important; border-radius: 12px !important; font-size: 13.5px !important; transition: all 0.18s ease !important; margin: 0 !important; }
+    .tcs-sec-heading { font-size: 15px; font-weight: 800; color: #1a237e; margin: 10px 0 12px 0; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 6px; }
+    #subjects-selection-container { display: flex !important; flex-direction: column !important; gap: 10px !important; position: relative !important; width: 100% !important; margin-bottom: 14px !important; }
+    .tcs-sub-row { position: relative !important; width: 100% !important; display: flex !important; justify-content: space-between !important; align-items: center !important; padding: 13px 15px !important; border-radius: 12px !important; font-size: 14px !important; transition: all 0.18s ease !important; margin: 0 !important; }
     .tcs-sub-row.fixed-sub { background: #e0f2fe !important; border: 1.5px solid #bae6fd !important; }
     .tcs-sub-row.opt-sub { background: #ffffff !important; border: 1.5px solid #cbd5e1 !important; cursor: pointer !important; }
     .tcs-sub-row.opt-sub.selected { background: #dcfce7 !important; border: 2px solid #22c55e !important; }
-    .tcs-sub-left { display: flex !important; align-items: center !important; gap: 8px !important; font-weight: 800 !important; color: #0f172a !important; text-align: left !important; line-height: 1.35 !important; }
-    .tcs-sub-pill { background: rgba(255,255,255,0.88) !important; color: #1e293b !important; font-size: 11.5px !important; font-weight: 800 !important; padding: 3px 10px !important; border-radius: 14px !important; white-space: nowrap !important; flex-shrink: 0 !important; }
-    .tcs-opt-heading { font-size: 13.5px !important; font-weight: 900 !important; color: #0f172a !important; margin: 8px 0 4px 0 !important; }
+    .tcs-sub-left { display: flex !important; align-items: center !important; gap: 9px !important; font-weight: 800 !important; color: #0f172a !important; text-align: left !important; line-height: 1.35 !important; }
+    .tcs-sub-pill { background: rgba(255,255,255,0.85) !important; color: #1e293b !important; font-size: 12px !important; font-weight: 800 !important; padding: 4px 11px !important; border-radius: 14px !important; white-space: nowrap !important; flex-shrink: 0 !important; }
+    .tcs-opt-heading { font-size: 14px !important; font-weight: 900 !important; color: #0f172a !important; margin: 10px 0 4px 0 !important; }
 
-    .tcs-q-text, .sol-q-txt, .fs-q-txt, .fs-exp-text { font-size: 16px; line-height: 1.7 !important; color: #0f172a; font-weight: 600 !important; word-break: break-word !important; }
-    .tcs-q-para { margin: 0 0 9px 0 !important; padding: 0 !important; display: block !important; line-height: 1.7 !important; }
+    .tcs-q-text, .sol-q-txt, .fs-q-txt, .fs-exp-text { font-size: 16.5px; line-height: 1.7 !important; color: #0f172a; font-weight: 600 !important; word-break: break-word !important; }
+    .tcs-q-para { margin: 0 0 10px 0 !important; padding: 0 !important; display: block !important; line-height: 1.7 !important; }
     .tcs-q-para:last-child { margin-bottom: 0 !important; }
     .tcs-q-text p, .sol-q-txt p, .fs-q-txt p, .fs-exp-text p { margin: 0 0 8px 0 !important; padding: 0 !important; line-height: 1.7 !important; }
     .tcs-q-text p:last-child, .sol-q-txt p:last-child, .fs-q-txt p:last-child, .fs-exp-text p:last-child { margin-bottom: 0 !important; }
     #live-test-screen .tcs-option p, #live-test-screen .tcs-option div, .fs-opt p, .fs-opt div { margin: 0 !important; padding: 0 !important; display: inline !important; line-height: 1.5 !important; }
-    .tcs-opt-letter { font-weight: 900 !important; color: #1e293b !important; margin-right: 11px !important; min-width: 22px !important; flex-shrink: 0 !important; }
+    .tcs-opt-letter { font-weight: 900 !important; color: #1e293b !important; margin-right: 12px !important; min-width: 22px !important; flex-shrink: 0 !important; }
     .tcs-option.selected .tcs-opt-letter { color: #2563eb !important; }
     .tcs-fullscreen-shell.tcs-night-exam .tcs-opt-letter { color: #38bdf8 !important; }
 
@@ -60,7 +60,7 @@ const _skyWorkerDownUntil = {};
   document.head.appendChild(st);
 })();
 
-const tcsState = {
+let tcsState = {
   activeTestKey: null,
   testMeta: null,
   pagePropsMeta: null,
@@ -132,64 +132,133 @@ function isGenericSectionName(name) {
   return !s || /^(section|part|subject)\s*#?\s*\d+$/i.test(s) || /^\d+$/.test(s);
 }
 
-/**
- * Smart Content-Based Subject Classifier (Last-resort safety net ONLY if upstream
- * section titles are missing — guarantees users never see raw "Section 209 / 213"!)
- */
-function inferSubjectNameFromQuestions(questions, usedNamesSet) {
-  const sample = (questions || []).slice(0, 12).map(q =>
-    stripPlainText(`${q.question || q.question_text || ""} ${q.option_1 || ""} ${q.option_2 || ""}`)
-  ).join(" ");
-  const low = sample.toLowerCase();
-
-  let hindiChars = 0, latinChars = 0;
-  for (let i = 0; i < sample.length; i++) {
-    const c = sample.charCodeAt(i);
-    if (c >= 0x0900 && c <= 0x097F) hindiChars++;
-    else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) latinChars++;
-  }
-
-  const pickUnique = (label) => {
-    if (!usedNamesSet.has(label.toLowerCase())) {
-      usedNamesSet.add(label.toLowerCase());
-      return label;
-    }
-    return label;
+// =========================================================================
+// 1. STRICT SCORING-BASED SUBJECT RESOLVER (ONLY IF UPSTREAM TITLE MISSING)
+//    Fixes "Computer / Computer / Computer" bug permanently:
+//    - Uses strict \b word boundaries + per-question scoring
+//    - Guarantees UNIQUE subject names across sections (never duplicates!)
+// =========================================================================
+function scoreSectionSubjects(questions) {
+  const scores = {
+    "Mathematics": 0,
+    "Reasoning": 0,
+    "General Awareness": 0,
+    "English": 0,
+    "Hindi": 0,
+    "Computer": 0
   };
+  let totalHindiChars = 0, totalLatinChars = 0;
 
-  // Pure English Language section
-  if (/(synonym|antonym|idiom|one word|misspelt|grammatical error|fill in the blank|select the most appropriate|passive voice|indirect speech|cloze)/i.test(low) && hindiChars < latinChars * 0.2) {
-    return pickUnique("English");
-  }
-  // Pure Hindi Language section
-  if (/(विलोम|पर्यायवाची|मुहावरा|लोकोक्ति|वर्तनी|अनेकार्थी|वाक्यांश|रिक्त स्थान|तत्सम|तद्भव|संधि|समास|शुद्ध वाक्य|गद्यांश)/.test(sample) && latinChars < hindiChars * 0.25) {
-    return pickUnique("Hindi");
-  }
-  // Computer
-  if (/(ms excel|ms word|ctrl\+|shortcut key|cpu|ram|rom|operating system|ip address|http|compiler|database|keyboard|motherboard)/i.test(low)) {
-    return pickUnique("Computer");
-  }
-  // Reasoning
-  if (/(coding|coded as|mirror image|water image|syllogism|blood relation|seating arrangement|next term in the series|odd one out|venn diagram|dice|statement.*conclusion|कथन.*निष्कर्ष|दर्पण प्रतिबिंब|कोड भाषा|श्रृंखला)/i.test(low)) {
-    return pickUnique("Reasoning");
-  }
-  // Mathematics
-  if (/(ratio|proportion|compound interest|simple interest|profit|loss|discount|average|lcm|hcf|trigonometry|cylinder|sphere|speed.*train|work.*days|percentage|अनुपात|चक्रवृद्धि ब्याज|साधारण ब्याज|लाभ|हानि|औसत|प्रतिशत|क्षेत्रफल|आयतन)/i.test(low)) {
-    return pickUnique("Mathematics");
-  }
-  // General Awareness / GK
-  if (/(constitution|article|अनुच्छेद|संविधान|river|नदी|battle of|युद्ध|ministry|capital of|राजधानी|vitamin|विटामिन|planet|ग्रह|award|पुरस्कार|governor|राष्ट्रपति|प्रधानमंत्री|dance|नृत्य|festival)/i.test(low)) {
-    return pickUnique("General Awareness");
-  }
-  // Pure language fallback by script ratio
-  if (hindiChars > 80 && latinChars < 20) return pickUnique("Hindi");
-  if (latinChars > 80 && hindiChars < 10) return pickUnique("English");
+  const sampleQs = (questions || []).slice(0, 25);
+  sampleQs.forEach(q => {
+    const plain = stripPlainText(`${q.question || q.question_text || ""} ${q.option_1 || ""} ${q.option_2 || ""} ${q.option_3 || ""} ${q.option_4 || ""}`);
+    const low = plain.toLowerCase();
 
-  return "";
+    for (let i = 0; i < plain.length; i++) {
+      const c = plain.charCodeAt(i);
+      if (c >= 0x0900 && c <= 0x097F) totalHindiChars++;
+      else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) totalLatinChars++;
+    }
+
+    // Mathematics (strict word boundaries + Hindi math keywords)
+    if (/\b(ratio|proportion|compound interest|simple interest|profit|loss|discount|average|lcm|hcf|trigonometry|cylinder|sphere|cone|cuboid|perimeter|radius|diameter|quadratic|polynomial|equation|speed|train|downstream|upstream|cistern|percentage|fraction|decimal|remainder|divisible|median|simplify|find the value|interest|principal|cost price|selling price|marked price)\b/i.test(low) ||
+        /(अनुपात|चक्रवृद्धि ब्याज|साधारण ब्याज|लाभ|हानि|बट्टा|औसत|प्रतिशत|क्षेत्रफल|आयतन|त्रिज्या|व्यास|समीकरण|चाल|दूरी|क्रय मूल्य|विक्रय मूल्य|अंकित मूल्य|मान ज्ञात|सरल कीजिए|विभाज्य|ल\.स\.|म\.स\.)/.test(plain)) {
+      scores["Mathematics"] += 3;
+    }
+    if (/[÷×√∑π]|(?:\d+\s*[%₹])|(?:\b\d+\s*:\s*\d+\b)/.test(plain)) {
+      scores["Mathematics"] += 1;
+    }
+
+    // Reasoning (strict word boundaries + Hindi reasoning keywords)
+    if (/\b(coded as|certain code|code language|mirror image|water image|syllogism|blood relation|seating arrangement|circular table|missing number|next term|odd one out|venn diagram|dice|statements?|conclusions?|related to|same way|letter-cluster|alphabetical order|interchanging|mathematical signs|father of|mother of|sister of|brother of|facing north|facing south)\b/i.test(low) ||
+        /(कथन|निष्कर्ष|दर्पण प्रतिबिंब|जल प्रतिबिंब|कोड भाषा|कूट भाषा|श्रृंखला|लुप्त संख्या|असंगत|वेन आरेख|पासा|रक्त संबंध|बैठने की व्यवस्था|अक्षर-समूह|गणितीय चिह्नों|बायें|दायें|उत्तर की ओर|दक्षिण की ओर)/.test(plain)) {
+      scores["Reasoning"] += 3;
+    }
+
+    // General Awareness / GK / GS
+    if (/\b(constitution|article\s+\d+|amendment|parliament|supreme court|president of india|prime minister|governor|rbi|niti aayog|five year plan|river|tributary|mountain|national park|biosphere|battle of|dynasty|empire|mughal|maurya|gupta|harappa|indus valley|vitamin|deficiency|photosynthesis|chromosome|mitochondria|si unit|atomic number|periodic table|isotope|ph value|nobel prize|olympics|census|festival|classical dance|folk dance|unesco|headquarters|capital of|ministry|planet|satellite)\b/i.test(low) ||
+        /(संविधान|अनुच्छेद|संशोधन|संसद|उच्चतम न्यायालय|राष्ट्रपति|प्रधानमंत्री|राज्यपाल|नदी|पर्वत|राष्ट्रीय उद्यान|युद्ध|वंश|साम्राज्य|विटामिन|कोशिका|एसआई मात्रक|परमाणु क्रमांक|आवर्त सारणी|नोबेल पुरस्कार|जनगणना|शास्त्रीय नृत्य|मुख्यालय|राजधानी|मंत्रालय|ग्रह|उपग्रह)/.test(plain)) {
+      scores["General Awareness"] += 3;
+    }
+
+    // English Language
+    if (/\b(synonym|antonym|idiom|one word|misspelt|incorrectly spelt|grammatical error|fill in the blank|most appropriate option|passive voice|active voice|indirect speech|direct speech|reported speech|cloze test|spelling)\b/i.test(low)) {
+      scores["English"] += 4;
+    }
+
+    // Hindi Language
+    if (/(विलोम|पर्यायवाची|मुहावरा|लोकोक्ति|वर्तनी|अनेकार्थी|वाक्यांश|रिक्त स्थान|तत्सम|तद्भव|संधि|समास|शुद्ध वाक्य|अशुद्ध वाक्य|गद्यांश|विशेषण|सर्वनाम|अलंकार)/.test(plain)) {
+      scores["Hindi"] += 4;
+    }
+
+    // Computer (STRICT word boundaries — NEVER matches "from" or "diagram"!)
+    if (/\b(ms excel|ms word|ms powerpoint|microsoft excel|microsoft word|ctrl\s*\+|shortcut key|operating system|ip address|motherboard|compiler|assembler|firewall|malware|phishing|spreadsheet|worksheet|formula bar|cpu|alu|ram|rom|lan|wan|http|html|url|browser|hard disk|keyboard|mouse|printer|database|sql|binary|kilobyte|megabyte|gigabyte)\b/i.test(low) ||
+        /(कंप्यूटर|कीबोर्ड|मदरबोर्ड|ऑपरेटिंग सिस्टम|एमएस वर्ड|एमएस एक्सेल|शॉर्टकट कुंजी|इंटरनेट|ब्राउज़र|फ़ायरवॉल|सॉफ्टवेयर|हार्डवेयर)/.test(plain)) {
+      scores["Computer"] += 3;
+    }
+  });
+
+  // Penalize English/Hindi if bilingual paper (both Hindi & English present in questions)
+  const totalChars = totalHindiChars + totalLatinChars || 1;
+  const hindiRatio = totalHindiChars / totalChars;
+  const latinRatio = totalLatinChars / totalChars;
+  if (hindiRatio > 0.78 && scores["Hindi"] >= 4) scores["Hindi"] += 10;
+  if (latinRatio > 0.85 && scores["English"] >= 4) scores["English"] += 10;
+  // Computer needs genuine multi-question evidence (at least 3 questions = score >= 9)
+  if (scores["Computer"] < 9) scores["Computer"] = 0;
+
+  return scores;
+}
+
+function assignFallbackNamesToGenericSections(parsedSections) {
+  const usedNames = new Set();
+  parsedSections.forEach(s => {
+    if (!isGenericSectionName(s.name)) usedNames.add(s.name.toLowerCase());
+  });
+
+  const genericList = parsedSections.filter(s => isGenericSectionName(s.name));
+  if (!genericList.length) return;
+
+  // Compute score matrix for all generic sections
+  const candidates = genericList.map(sec => ({
+    sec,
+    scores: scoreSectionSubjects(sec.questions)
+  }));
+
+  // Greedy highest-score unique assignment so no two sections ever get the same subject name!
+  const remaining = new Set(candidates);
+  while (remaining.size > 0) {
+    let bestPair = null;
+    remaining.forEach(item => {
+      Object.entries(item.scores).forEach(([subj, sc]) => {
+        if (sc <= 0 || usedNames.has(subj.toLowerCase())) return;
+        if (!bestPair || sc > bestPair.score) {
+          bestPair = { item, subj, score: sc };
+        }
+      });
+    });
+
+    if (bestPair && bestPair.score >= 3) {
+      bestPair.item.sec.name = bestPair.subj;
+      usedNames.add(bestPair.subj.toLowerCase());
+      remaining.delete(bestPair.item);
+    } else {
+      break;
+    }
+  }
+
+  // Any still-unclassified section gets clean Part 1 / Part 2 name
+  let partNum = 1;
+  remaining.forEach(item => {
+    while (usedNames.has(`part ${partNum}`)) partNum++;
+    item.sec.name = `Part ${partNum}`;
+    usedNames.add(`part ${partNum}`);
+    partNum++;
+  });
 }
 
 // =========================================================================
-// 1. SMART QUESTION, MATH & OPTION HTML NORMALIZER
+// 2. SMART QUESTION, MATH & OPTION HTML NORMALIZER (EXACT tcs-engine_2.js)
 // =========================================================================
 function cleanQuestionHtml(rawHtml, isOption = false) {
   if (!rawHtml) return "";
@@ -295,14 +364,14 @@ function isLanguageOrOptionalTitle(titleStr) {
 }
 
 // =========================================================================
-// 2. PAUSE / RESUME + OFFLINE SUBMIT QUEUE + LOCAL IDB EDGE CACHE
+// 3. PAUSE / RESUME + OFFLINE SUBMIT QUEUE + LOCAL IDB EDGE CACHE
 // =========================================================================
 function getCurrentTestStorageId() {
   return String((tcsState.testMeta && tcsState.testMeta.id) || tcsState.activeTestKey || "").trim();
 }
 function getAllPausedTestsMap() {
   try {
-    const r = localStorage.getItem(SKY_PAUSED_TESTS_KEY);
+    const r = localStorage.getItem(PAUSED_TESTS_STORAGE_KEY);
     if (r) { const p = JSON.parse(r); if (p && typeof p === "object") return p; }
   } catch {}
   return {};
@@ -326,7 +395,7 @@ function savePausedTestState() {
     responses: tcsState.responses, lang: tcsState.lang,
     savedAt: new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
   };
-  try { localStorage.setItem(SKY_PAUSED_TESTS_KEY, JSON.stringify(map)); } catch {}
+  try { localStorage.setItem(PAUSED_TESTS_STORAGE_KEY, JSON.stringify(map)); } catch {}
 }
 
 function clearPausedTestState(testId) {
@@ -335,7 +404,7 @@ function clearPausedTestState(testId) {
   const map = getAllPausedTestsMap();
   if (map[tid]) {
     delete map[tid];
-    try { localStorage.setItem(SKY_PAUSED_TESTS_KEY, JSON.stringify(map)); } catch {}
+    try { localStorage.setItem(PAUSED_TESTS_STORAGE_KEY, JSON.stringify(map)); } catch {}
   }
 }
 
@@ -396,7 +465,7 @@ window.openCloseOrResumeModal = function() {
   if (!modal || !box) return;
   box.innerHTML = `
     <div style="font-size:34px; margin-bottom:8px;">⏸️</div>
-    <h3 style="font-size:18px; font-weight:800; color:#0f172a; margin:0 0 6px 0;">Test Pause ya Exit?</h3>
+    <h3 style="font-size:18px; font-weight:800; color:#0f172a; margin:0 0 6px 0;">Test Close ya Resume?</h3>
     <p style="font-size:13px; color:#475569; font-weight:600; line-height:1.5; margin-bottom:18px;">Kya aap is test ko <b>Resume</b> ke liye save rakhna chahte hain ya <b>Close</b> karna chahte hain?</p>
     <div style="display:flex; flex-direction:column; gap:10px;">
       ${!tcsState.isCustomMode ? `<button onclick="saveAndExitForResume()" style="width:100%; padding:13px; border-radius:11px; border:none; background:#16a34a; color:#fff; font-weight:800; font-size:14px; cursor:pointer;">💾 Save & Resume Later</button>` : ""}
@@ -410,22 +479,46 @@ window.saveAndExitForResume = function() { savePausedTestState(); window.closeTc
 window.discardAndCloseTest = function() { clearPausedTestState(); window.closeTcsActionModal(); window.exitCbtTest(); };
 
 // =========================================================================
-// 3. BULLETPROOF SECTION & QUESTION FETCHER (AUTO __NEXT_DATA__ + CLOUD + IDB)
+// 4. EXACT tcs-engine_2.js MULTI-WORKER + CLOUD VAULT + IDB FETCHER
 // =========================================================================
-function getSkyUserAuthForTerms() {
-  const u = (window.SKY && window.SKY.user) || null;
-  let tok = (tcsState.testMeta && tcsState.testMeta.tokenObj && tcsState.testMeta.tokenObj.token) || (u && u.token) || "";
-  if (!tok && window.SKY && Array.isArray(window.SKY.cloudTokensCache) && window.SKY.cloudTokensCache[0]) {
-    tok = window.SKY.cloudTokensCache[0].token || "";
+function getLoggedInUserAuthDetails() {
+  const skyU = (window.SKY && window.SKY.user) || null;
+  let token = (tcsState.testMeta && tcsState.testMeta.tokenObj && tcsState.testMeta.tokenObj.token) || (skyU && skyU.token) || "";
+
+  // Fallback to legacy saved token or cloud token pool (so guest / portal-mode users also get exact terms.json!)
+  if (!token) {
+    try {
+      const legacy = JSON.parse(localStorage.getItem("rwa_user_tokens_v2") || "[]");
+      if (Array.isArray(legacy) && legacy[0] && legacy[0].token) token = legacy[0].token;
+    } catch {}
   }
-  tok = String(tok || "").replace(/^Bearer\s+/i, "").trim();
-  const uid = String((typeof window.decodeJwtUid === "function" ? window.decodeJwtUid(tok) : "") || (u && u.user_id) || "2321546").trim();
-  const baseUrl = "https://rozgarapinew.teachx.in/";
-  const cookieString = `base_url=${encodeURIComponent(baseUrl)}; Authorization=${tok}; User-ID=${uid}`;
-  return { token: tok, userId: uid, baseUrl, cookieString };
+  if (!token && window.SKY && Array.isArray(window.SKY.cloudTokensCache) && window.SKY.cloudTokensCache[0]) {
+    token = window.SKY.cloudTokensCache[0].token || "";
+  }
+
+  token = String(token || "").replace(/^Bearer\s+/i, "").trim();
+  const userId = String(
+    (typeof window.decodeJwtUid === "function" ? window.decodeJwtUid(token) : "") ||
+    (skyU && skyU.user_id) ||
+    "2321546"
+  ).trim();
+  const normalizedBaseUrl = "https://rozgarapinew.teachx.in/";
+
+  const cookieParts = [
+    `base_url=${encodeURIComponent(normalizedBaseUrl)}`,
+    `Authorization=${token}`,
+    `User-ID=${userId}`
+  ];
+  if (document.cookie && document.cookie.trim()) {
+    document.cookie.split(";").forEach(pair => {
+      const t = pair.trim();
+      if (t && !/^(base_url|Authorization|User-ID)=/i.test(t)) cookieParts.push(t);
+    });
+  }
+  return { token, userId, baseUrl: normalizedBaseUrl, cookieString: cookieParts.join("; ") };
 }
 
-function buildTermsWorkerUrl(workerBase, targetUrl, u) {
+function buildWorkerTargetUrl(workerBase, targetUrl, u) {
   const isPrimary = workerBase.includes("test.src22420");
   return isPrimary
     ? `${workerBase}${encodeURIComponent(targetUrl)}&cookie=${encodeURIComponent(u.cookieString)}&token=${encodeURIComponent(u.token)}&uid=${encodeURIComponent(u.userId)}&base_url=${encodeURIComponent(u.baseUrl)}`
@@ -433,56 +526,57 @@ function buildTermsWorkerUrl(workerBase, targetUrl, u) {
 }
 
 async function fetchTermsViaMultiWorker(targetUrl) {
-  const u = getSkyUserAuthForTerms();
-  for (const workerBase of SKY_TERMS_WORKERS) {
-    if (Date.now() < (_skyWorkerDownUntil[workerBase] || 0)) continue;
+  const u = getLoggedInUserAuthDetails();
+  for (const workerBase of RWA_TERMS_WORKERS) {
+    if (Date.now() < (_workerDownUntil[workerBase] || 0)) continue;
     try {
-      const res = await fetch(buildTermsWorkerUrl(workerBase, targetUrl, u), { cache: "no-store" });
+      // Exact tcs-engine_2.js plain fetch (zero extra CORS preflight headers!)
+      const res = await fetch(buildWorkerTargetUrl(workerBase, targetUrl, u));
       if (res.status >= 500) {
-        _skyWorkerDownUntil[workerBase] = Date.now() + 120000;
+        _workerDownUntil[workerBase] = Date.now() + 120000;
         continue;
       }
       if (!res.ok) continue;
       const json = await res.json();
-      if (json && json.buildId && json.buildId !== SKY_NEXT_BUILD_ID) {
-        SKY_NEXT_BUILD_ID = json.buildId;
-        localStorage.setItem("rwa_next_build_id", SKY_NEXT_BUILD_ID);
+      if (json && json.buildId && json.buildId !== NEXT_BUILD_ID) {
+        NEXT_BUILD_ID = json.buildId;
+        localStorage.setItem("rwa_next_build_id", NEXT_BUILD_ID);
       }
       if (json && json.pageProps) return json;
     } catch {
-      _skyWorkerDownUntil[workerBase] = Date.now() + 120000;
+      _workerDownUntil[workerBase] = Date.now() + 120000;
     }
   }
   return null;
 }
 
-/**
- * Permanent Fix for stale Next.js buildId:
- * Fetches the HTML page directly via Worker and parses <script id="__NEXT_DATA__">
- * which ALWAYS has the live buildId + real testSections names!
- */
 async function fetchNextDataFromHtmlPage(tsId, testId) {
-  const u = getSkyUserAuthForTerms();
-  const htmlUrl = `https://rojgarwithankit.co.in/test-series/${tsId}/test-ssc/${testId}/terms`;
-  for (const workerBase of SKY_TERMS_WORKERS) {
-    if (Date.now() < (_skyWorkerDownUntil[workerBase] || 0)) continue;
-    try {
-      const res = await fetch(buildTermsWorkerUrl(workerBase, htmlUrl, u), { cache: "no-store" });
-      if (res.status >= 500) { _skyWorkerDownUntil[workerBase] = Date.now() + 120000; continue; }
-      if (!res.ok) continue;
-      const html = await res.text();
-      const m = html.match(/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
-      if (m && m[1]) {
-        const parsed = JSON.parse(m[1]);
-        if (parsed && parsed.buildId && parsed.buildId !== SKY_NEXT_BUILD_ID) {
-          SKY_NEXT_BUILD_ID = parsed.buildId;
-          localStorage.setItem("rwa_next_build_id", SKY_NEXT_BUILD_ID);
+  const u = getLoggedInUserAuthDetails();
+  const pageUrls = [
+    `https://rojgarwithankit.co.in/test-series/${tsId}/test-ssc/${testId}/terms`,
+    `https://rojgarwithankit.co.in/free-weekly-test/${tsId}/${testId}/terms`
+  ];
+  for (const htmlUrl of pageUrls) {
+    for (const workerBase of RWA_TERMS_WORKERS) {
+      if (Date.now() < (_workerDownUntil[workerBase] || 0)) continue;
+      try {
+        const res = await fetch(buildWorkerTargetUrl(workerBase, htmlUrl, u));
+        if (res.status >= 500) { _workerDownUntil[workerBase] = Date.now() + 120000; continue; }
+        if (!res.ok) continue;
+        const html = await res.text();
+        const m = html.match(/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+        if (m && m[1]) {
+          const parsed = JSON.parse(m[1]);
+          if (parsed && parsed.buildId && parsed.buildId !== NEXT_BUILD_ID) {
+            NEXT_BUILD_ID = parsed.buildId;
+            localStorage.setItem("rwa_next_build_id", NEXT_BUILD_ID);
+          }
+          if (parsed && parsed.props && parsed.props.pageProps) {
+            return { buildId: parsed.buildId, pageProps: parsed.props.pageProps };
+          }
         }
-        if (parsed && parsed.props && parsed.props.pageProps) {
-          return { buildId: parsed.buildId, pageProps: parsed.props.pageProps };
-        }
-      }
-    } catch {}
+      } catch {}
+    }
   }
   return null;
 }
@@ -496,27 +590,30 @@ async function fetchRwaNextTermsData(t) {
   ].filter(Boolean).map(s => String(s).trim()))];
 
   for (const tsId of uniqueSeriesIds) {
-    let data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${SKY_NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/terms.json?id=${tsId}&testId=${testId}`);
+    let data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/terms.json?id=${tsId}&testId=${testId}`);
     if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections || data.pageProps.test_sections)) return data;
 
-    data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${SKY_NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/attempt.json?id=${tsId}&testId=${testId}`);
+    data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/attempt.json?id=${tsId}&testId=${testId}`);
     if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections || data.pageProps.test_sections)) return data;
 
-    // Fallback: extract fresh __NEXT_DATA__ directly from HTML (auto-recovers any Next.js buildId change!)
     data = await fetchNextDataFromHtmlPage(tsId, testId);
     if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections || data.pageProps.test_sections)) return data;
   }
   return null;
 }
 
-async function fetchTestFromCloud(testId) {
+async function fetchTestFromCloudVault(testId) {
   if (!testId) return null;
+  // 1. Primary Cloud Vault (pdfsownlaoder.onrender.com — exact tcs-engine_2.js)
   if (typeof window.rwaSecureFetch === "function") {
     try {
       const res = await window.rwaSecureFetch(`${SKY_VAULT_BACKEND_BASE}/api/vault/test/${encodeURIComponent(testId)}`);
-      if (res.ok && res.data && res.data.status === "success" && res.data.test_data) return res.data.test_data;
+      if (res.ok && res.data && res.data.status === "success" && res.data.test_data) {
+        return res.data.test_data;
+      }
     } catch {}
   }
+  // 2. Secondary Vault (bp_rwa_sky.py)
   if (typeof window.skyApi === "function" && window.SKY && window.SKY.slug) {
     try {
       const vRes = await window.skyApi(`/api/v1/sky/${window.SKY.slug}/vault-test-data/${encodeURIComponent(testId)}`);
@@ -526,7 +623,7 @@ async function fetchTestFromCloud(testId) {
   return null;
 }
 
-function saveTestToLocalIdbBg(t, loadedQuestions, orderedServerSections, exactTestMeta) {
+function saveTestToLocalCacheBg(t, loadedQuestions, orderedServerSections, exactTestMeta) {
   if (!t || !t.id || t.isCustom || !Array.isArray(loadedQuestions) || !loadedQuestions.length) return;
   if (typeof window.rwaIdbSet === "function") {
     window.rwaIdbSet(`vault_local_test_${t.id}`, {
@@ -539,7 +636,7 @@ function saveTestToLocalIdbBg(t, loadedQuestions, orderedServerSections, exactTe
   }
 }
 
-function registerSectionObjectsIntoMaps(rawSectionsArray, orderedServerSections, externalSecMap, loadedQuestionsOut = null) {
+function registerSectionObjects(rawSectionsArray, orderedServerSections, externalSecMap, loadedQuestionsOut = null) {
   if (!rawSectionsArray) return;
   let arr = rawSectionsArray;
   if (typeof arr === "string") {
@@ -549,29 +646,27 @@ function registerSectionObjectsIntoMaps(rawSectionsArray, orderedServerSections,
 
   arr.forEach((sec, idx) => {
     if (!sec || typeof sec !== "object") return;
-    const sidPrimary = String(sec.section_id || sec.secId || sec.id || sec.subjectid || sec.subject_id || (idx + 1)).trim();
+    const sidPrimary = String(sec.section_id || sec.secId || sec.id || sec.subjectid || (idx + 1)).trim();
     const sidSecondary = String(sec.id || sec.section_id || sec.secId || (idx + 1)).trim();
-    const rawName = String(
-      sec.section_title || sec.section_name || sec.name || sec.title || sec.part_title || sec.subject_name || sec.sectionTitle || sec.sectionName || ""
+    const secTitle = String(
+      sec.section_title || sec.section_name || sec.name || sec.title || sec.part_title || sec.subject_name || `Section ${sidPrimary}`
     ).trim();
-    const secTitle = rawName || `Section ${sidPrimary}`;
     const secInfo = {
       secId: sidPrimary,
       name: secTitle,
       partTitle: String(sec.part_title || sec.partTitle || "").trim(),
-      rawIsOptional: String(sec.is_optional || sec.rawIsOptional || "0") === "1" || sec.rawIsOptional === true || sec.isOptional === true,
+      rawIsOptional: String(sec.is_optional || "0") === "1" || sec.rawIsOptional === true || sec.isOptional === true,
       fixedTiming: parseFloat(sec.fixed_timing || sec.fixedTiming || 0) || 0,
       cutoffScore: parseFloat(sec.cutoff_score || sec.cutoffScore || 0) || 0,
       numberOfQuestions: parseInt(sec.numberOfQuestions || sec.no_of_questions || 0) || 0,
-      maximumMarks: parseFloat(sec.maximumMarks || sec.max_marks || sec.maximumMarks || 0) || 0,
+      maximumMarks: parseFloat(sec.maximumMarks || sec.max_marks || 0) || 0,
       optGroup: sec.optional_group || sec.optGroup || "A",
       orderIndex: typeof sec.orderIndex === "number" ? sec.orderIndex : orderedServerSections.length
     };
 
     const existingIdx = orderedServerSections.findIndex(x => String(x.secId) === sidPrimary);
-    if (existingIdx < 0) {
-      orderedServerSections.push(secInfo);
-    } else if (isGenericSectionName(orderedServerSections[existingIdx].name) && !isGenericSectionName(secTitle)) {
+    if (existingIdx < 0) orderedServerSections.push(secInfo);
+    else if (isGenericSectionName(orderedServerSections[existingIdx].name) && !isGenericSectionName(secTitle)) {
       orderedServerSections[existingIdx] = { ...orderedServerSections[existingIdx], ...secInfo };
     }
 
@@ -591,37 +686,34 @@ function registerSectionObjectsIntoMaps(rawSectionsArray, orderedServerSections,
 async function fetchQuestionsAndSectionsForMeta(t) {
   let exactTestMeta = null, pagePropsObj = null, loadedQuestions = [], externalSecMap = {}, orderedServerSections = [];
 
-  // Layer 0: Sections attached directly on test card metadata (if any)
-  registerSectionObjectsIntoMaps(t.testSections || t.test_sections || t.sections, orderedServerSections, externalSecMap);
+  registerSectionObjects(t.testSections || t.test_sections || t.sections, orderedServerSections, externalSecMap);
 
-  // Layer 1 & 2 in parallel: Cloud + Live Terms (with auto __NEXT_DATA__ recovery!)
+  // Exact tcs-engine_2.js parallel Cloud Vault + Live Terms fetch
   const [vaultDoc, rawJsonData] = await Promise.all([
-    fetchTestFromCloud(t.id),
+    fetchTestFromCloudVault(t.id),
     fetchRwaNextTermsData(t)
   ]);
 
   if (rawJsonData && rawJsonData.pageProps) {
     pagePropsObj = rawJsonData.pageProps;
     exactTestMeta = pagePropsObj.test || {};
-    const rawSecs =
+    const rawSectionsArray =
       (Array.isArray(pagePropsObj.testSections) && pagePropsObj.testSections.length && pagePropsObj.testSections) ||
       (Array.isArray(pagePropsObj.test_sections) && pagePropsObj.test_sections.length && pagePropsObj.test_sections) ||
       (Array.isArray(exactTestMeta.testSections) && exactTestMeta.testSections.length && exactTestMeta.testSections) ||
-      (Array.isArray(exactTestMeta.test_sections) && exactTestMeta.test_sections.length && exactTestMeta.test_sections) ||
-      exactTestMeta.sections || [];
-    registerSectionObjectsIntoMaps(rawSecs, orderedServerSections, externalSecMap, loadedQuestions);
+      (Array.isArray(exactTestMeta.test_sections) && exactTestMeta.test_sections.length && exactTestMeta.test_sections) || [];
+    registerSectionObjects(rawSectionsArray, orderedServerSections, externalSecMap, loadedQuestions);
   }
 
-  // Merge Cloud sections (fills in any missing section names!)
+  // Merge Cloud Vault sections (rescues 502 & deleted upstream tests!)
   if (vaultDoc) {
     exactTestMeta = { ...(vaultDoc.terms_meta || {}), ...(exactTestMeta || {}) };
-    registerSectionObjectsIntoMaps(vaultDoc.sections, orderedServerSections, externalSecMap);
+    registerSectionObjects(vaultDoc.sections, orderedServerSections, externalSecMap);
     if (vaultDoc.terms_meta) {
-      registerSectionObjectsIntoMaps(vaultDoc.terms_meta.testSections || vaultDoc.terms_meta.test_sections || vaultDoc.terms_meta.sections, orderedServerSections, externalSecMap);
+      registerSectionObjects(vaultDoc.terms_meta.testSections || vaultDoc.terms_meta.test_sections, orderedServerSections, externalSecMap);
     }
   }
 
-  // Fresh fetch of live test_questions_url
   const rawQField = (exactTestMeta && (exactTestMeta.test_questions_url || exactTestMeta.test_questions_url_2)) || t.test_questions_url || t.questions_url || "";
   const qUrlToFetch = (typeof window.decryptAppX === "function" && rawQField && !String(rawQField).startsWith("http"))
     ? (window.decryptAppX(rawQField) || rawQField)
@@ -629,25 +721,25 @@ async function fetchQuestionsAndSectionsForMeta(t) {
 
   if (loadedQuestions.length === 0 && qUrlToFetch && qUrlToFetch.startsWith("http")) {
     let qJson = null;
-    try { const r = await fetch(qUrlToFetch, { cache: "no-store" }); if (r.ok) qJson = await r.json(); } catch {}
+    try { const r = await fetch(qUrlToFetch); if (r.ok) qJson = await r.json(); } catch {}
     if (!qJson) {
-      try { const r = await fetch("https://proplayer.allswbatch22.workers.dev/proxy?url=" + encodeURIComponent(qUrlToFetch), { cache: "no-store" }); if (r.ok) qJson = await r.json(); } catch {}
+      try { const r = await fetch((window.WORKER_RAW_PROXY || SKY_RAW_PROXY_URL) + encodeURIComponent(qUrlToFetch)); if (r.ok) qJson = await r.json(); } catch {}
     }
     if (qJson) loadedQuestions = Array.isArray(qJson) ? qJson : (qJson.data || qJson.questions || []);
   }
 
   if (loadedQuestions.length > 0) {
-    saveTestToLocalIdbBg(t, loadedQuestions, orderedServerSections, exactTestMeta);
+    saveTestToLocalCacheBg(t, loadedQuestions, orderedServerSections, exactTestMeta);
   } else if (vaultDoc && Array.isArray(vaultDoc.questions) && vaultDoc.questions.length > 0) {
     loadedQuestions = vaultDoc.questions;
     exactTestMeta = exactTestMeta || vaultDoc.terms_meta || {};
-    saveTestToLocalIdbBg(t, loadedQuestions, orderedServerSections, exactTestMeta);
+    saveTestToLocalCacheBg(t, loadedQuestions, orderedServerSections, exactTestMeta);
   } else if (typeof window.rwaIdbGet === "function") {
     const localDoc = await window.rwaIdbGet(`vault_local_test_${t.id}`);
     if (localDoc && Array.isArray(localDoc.questions) && localDoc.questions.length > 0) {
       loadedQuestions = localDoc.questions;
       exactTestMeta = exactTestMeta || localDoc.terms_meta || {};
-      registerSectionObjectsIntoMaps(localDoc.sections, orderedServerSections, externalSecMap);
+      registerSectionObjects(localDoc.sections, orderedServerSections, externalSecMap);
       _tcsToast("📴 Loaded from Offline Cache!", "info");
     }
   }
@@ -656,7 +748,7 @@ async function fetchQuestionsAndSectionsForMeta(t) {
 }
 
 // =========================================================================
-// 4. LAUNCH REGULAR & CUSTOM MOCK TESTS
+// 5. LAUNCH REGULAR & CUSTOM MOCK TESTS
 // =========================================================================
 function _openTcsOverlayToStep(stepId) {
   document.getElementById("skyCbtOverlay")?.classList.add("show");
@@ -722,12 +814,12 @@ window.launchSkyTcsExam = async function(testObj) {
     <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:26px 14px;gap:10px;text-align:center;">
       <div class="sky-loader-ring"></div>
       <div style="font-weight:900;font-size:13.5px;color:#1e3a8a;">Server se connect ho raha hai...</div>
-      <div style="font-weight:700;font-size:11.5px;color:#64748b;">Test subjects & questions load ho rahe hain, kripya pratiksha karein</div>
+      <div style="font-weight:700;font-size:11.5px;color:#64748b;">Test subjects & questions load ho rahe hain</div>
     </div>`;
   const statsBox = document.querySelector("#start-screen .stats-box");
   if (statsBox) statsBox.style.display = "none";
   const startBtn = document.getElementById("tcs-start-btn");
-  if (startBtn) { startBtn.disabled = true; startBtn.textContent = "Connecting to Server..."; }
+  if (startBtn) { startBtn.disabled = true; startBtn.textContent = "Test Loading..."; }
   document.getElementById("tcs-resume-banner-box")?.remove();
 
   const { loadedQuestions, externalSecMap, orderedServerSections, exactTestMeta, pagePropsObj } = await fetchQuestionsAndSectionsForMeta(tcsState.testMeta);
@@ -735,7 +827,7 @@ window.launchSkyTcsExam = async function(testObj) {
   tcsState.pagePropsMeta = pagePropsObj || null;
 
   if (!tcsState.rawAllQuestions.length) {
-    document.getElementById("subjects-selection-container").innerHTML = `<div style="text-align:center; padding:18px; font-weight:700; color:#e53935;">⚠️ Test data abhi load nahi ho paya. Kripya Retry dabayein.</div>`;
+    document.getElementById("subjects-selection-container").innerHTML = `<div style="text-align:center; padding:18px; font-weight:700; color:#e53935;">⚠️ Test data load nahi ho paya. Kripya dobara try karein.</div>`;
     if (startBtn) { startBtn.disabled = false; startBtn.textContent = "🔄 Retry"; startBtn.onclick = () => window.launchSkyTcsExam(testObj); }
     return;
   }
@@ -753,6 +845,7 @@ window.launchSkyTcsExam = async function(testObj) {
   if (startBtn) startBtn.disabled = false;
   prepareAllSectionsAndRenderStart(externalSecMap, orderedServerSections, true);
 };
+window.launchTcsCbtEngine = window.launchSkyTcsExam;
 
 function prepareAllSectionsAndRenderStart(externalSecMap = {}, orderedServerSections = [], shouldRenderUI = true) {
   const groupMap = new Map();
@@ -775,37 +868,24 @@ function prepareAllSectionsAndRenderStart(externalSecMap = {}, orderedServerSect
   });
 
   const parsedSections = [];
-  const usedInferredNames = new Set();
   let orderCounter = 0;
-
-  // Record already known non-generic names first
-  groupMap.forEach(secObj => {
-    if (!isGenericSectionName(secObj.name)) usedInferredNames.add(secObj.name.toLowerCase());
-  });
-
   groupMap.forEach((secObj, secId) => {
     if (!secObj.questions.length) return;
     const ext = secObj.secMeta || externalSecMap[secId] || {};
-    let finalName = secObj.name;
-
-    // Guarantee real subject name instead of raw "Section 209 / 213"
-    if (isGenericSectionName(finalName)) {
-      const guessed = inferSubjectNameFromQuestions(secObj.questions, usedInferredNames);
-      if (guessed) finalName = guessed;
-      else finalName = `Part ${orderCounter + 1}`;
-    }
-
     let secMarks = 0;
     secObj.questions.forEach(q => { secMarks += parseFloat(q.positive_marks || 0) || 0; });
     const rawIsOpt = Boolean(ext.rawIsOptional) || secObj.questions.some(q => String(q.is_optional || q.optional || "0") === "1");
     parsedSections.push({
-      secId, name: finalName, questions: secObj.questions, rawIsOptional: rawIsOpt, isOptional: false,
+      secId, name: secObj.name, questions: secObj.questions, rawIsOptional: rawIsOpt, isOptional: false,
       fixedTiming: parseFloat(ext.fixedTiming || 0) || 0, numberOfQuestions: ext.numberOfQuestions || secObj.questions.length,
       maximumMarks: ext.maximumMarks || secMarks || 0, cutoffScore: ext.cutoffScore || 0, optGroup: ext.optGroup || "A",
       orderIndex: typeof ext.orderIndex === "number" ? ext.orderIndex : orderCounter++
     });
   });
   parsedSections.sort((a, b) => a.orderIndex - b.orderIndex);
+
+  // Only classify sections that STILL have generic IDs (like "Section 209") — strictly unique, zero duplicate "Computer"!
+  assignFallbackNamesToGenericSections(parsedSections);
 
   const meta = tcsState.testMeta || {};
   const totalSecCount = parsedSections.length;
@@ -896,8 +976,8 @@ function renderStartScreenUI() {
   if (statsBox) {
     statsBox.style.display = "block";
     statsBox.innerHTML = `
-      <div class="font-black text-sm text-slate-900 mb-2">Test Summary</div>
-      <div class="grid grid-cols-2 gap-2 text-xs font-bold text-slate-700">
+      <div class="font-black text-sm text-slate-900 mb-2.5">Test Summary</div>
+      <div class="grid grid-cols-2 gap-2.5 text-xs font-bold text-slate-700">
         <div>• Total Questions: <strong class="text-slate-950">${totalActiveQs}</strong></div>
         <div>• Total Time: <strong class="text-slate-950">${totalMins} mins</strong></div>
         <div>• Max Marks: <strong class="text-slate-950">${fmtN(finalMaxMarks)}</strong></div>
@@ -977,7 +1057,7 @@ function populateActiveQuestionsFromChosenSections() {
 }
 
 // =========================================================================
-// 5. LIVE CBT TEST ENGINE + STRICT MODE + KEYBOARD SHORTCUTS
+// 6. LIVE CBT TEST ENGINE + STRICT MODE + KEYBOARD SHORTCUTS
 // =========================================================================
 window.startTest = function() {
   const t = tcsState.testMeta || {};
@@ -1373,7 +1453,7 @@ window.jumpToQuestion = function(gi) {
 };
 
 // =========================================================================
-// 6. SUBMIT + 4-COLOUR HEATMAP + CUT-OFF + LEADERBOARD + SCORECARD PNG
+// 7. SUBMIT + 4-COLOUR HEATMAP + CUT-OFF + LEADERBOARD + SCORECARD PNG
 // =========================================================================
 window.handleDynamicSubmit = function() {
   if (tcsState.isSectionalTiming && tcsState.activeSectionIndex < tcsState.activeSections.length - 1) {
@@ -1731,7 +1811,7 @@ window.shareScorecardPng = function() {
     a.href = URL.createObjectURL(blob);
     a.download = `RWA_Scorecard_${Date.now()}.png`;
     a.click();
-    _tcsToast("📸 Scorecard PNG Saved!", "success");
+    _tcsToast("📸 Branded Scorecard PNG Downloaded!", "success");
   }, "image/png");
 };
 
@@ -1788,6 +1868,7 @@ window.openSavedSkyScorecard = async function(testId, testMeta, savedRecord) {
   populateActiveQuestionsFromChosenSections();
   window.submitTest(true, fullSaved);
 };
+window.openSavedTestScorecard = window.openSavedSkyScorecard;
 
 window.reAttemptCbtTest = function() {
   if (tcsState.isCustomMode) {
@@ -1796,6 +1877,7 @@ window.reAttemptCbtTest = function() {
     window.launchSkyTcsExam(tcsState.testMeta);
   }
 };
+window.reAttemptTcsTest = window.reAttemptCbtTest;
 
 window.exitCbtTest = function() {
   if (tcsState.timerInterval) clearInterval(tcsState.timerInterval);
@@ -1807,7 +1889,7 @@ window.exitCbtTest = function() {
 window.exitSkyCbt = window.exitCbtTest;
 
 // =========================================================================
-// 7. SOLUTIONS LIST & INDIVIDUAL QUESTION FULL SOLUTION
+// 8. SOLUTIONS LIST & INDIVIDUAL QUESTION FULL SOLUTION
 // =========================================================================
 window.openSolutions = function() { _openTcsOverlayToStep("solutions-screen"); tcsState.activeSolFilter = "all"; renderSolutionsList("all"); };
 window.closeSolutions = function() { _openTcsOverlayToStep("analysis-screen"); };
