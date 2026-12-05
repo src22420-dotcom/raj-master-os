@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#0d6efd">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>RWA Sky Portal</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
@@ -17,6 +20,14 @@
   </script>
   <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
   <style>
+    @font-face {
+      font-family: 'KOKILA';
+      src: url('https://appxcontent.kaxa.in/fonts/kokila.ttf') format('truetype'),
+           url('https://static-appxdb-v2.akamai.net.in/fonts/kokila.ttf') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+    }
+
     :root {
       --rwa-blue: #0b6ef3;
       --rwa-blue-dark: #0753ba;
@@ -25,8 +36,6 @@
       --rwa-border: #e5eaf2;
       --rwa-text: #111827;
       --rwa-sub: #64748b;
-      --navy-top: #0c1733;
-      --navy-body: #091229;
     }
     body.dark-mode {
       --rwa-bg: #0b1120;
@@ -72,323 +81,468 @@
       box-shadow: 0 3px 12px rgba(11, 110, 243, 0.25);
     }
     .rwa-icon-btn {
-      background: transparent;
-      border: 0;
-      color: #fff;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      position: relative;
-      font-size: 18px;
+      background: transparent; border: 0; color: #fff;
+      width: 36px; height: 36px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; position: relative; font-size: 18px;
     }
     .rwa-icon-btn:active { background: rgba(255,255,255,0.18); }
     .rwa-badge-dot {
-      position: absolute;
-      top: 2px; right: 2px;
-      min-width: 16px; height: 16px;
-      padding: 0 4px;
-      border-radius: 99px;
-      background: #ef4444;
-      color: #fff;
-      font-size: 9px;
-      font-weight: 800;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      border: 1.5px solid #fff;
+      position: absolute; top: 2px; right: 2px;
+      min-width: 16px; height: 16px; padding: 0 4px;
+      border-radius: 99px; background: #ef4444; color: #fff;
+      font-size: 9px; font-weight: 800; display: none;
+      align-items: center; justify-content: center; border: 1.5px solid #fff;
     }
 
     /* SCREENS (SCROLL FIX FOR BOTTOM FLOATING BAR) */
     .sky-view {
-      display: none;
-      flex: 1;
-      flex-direction: column;
+      display: none; flex: 1; flex-direction: column;
       padding-bottom: calc(115px + env(safe-area-inset-bottom, 0px)) !important;
     }
     .sky-view.active { display: flex; animation: fadeUp 0.2s ease; }
     #viewProgress.sky-view { padding-bottom: 0 !important; }
     @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-    /* EXACT 2-STEP LOGIN SCREENS */
+    /* 2-STEP LOGIN SCREENS */
     .login-screen {
       position: fixed; inset: 0; z-index: 80;
       background: linear-gradient(180deg, #e7f1ff 0%, #f8fbff 42%, #ffffff 100%);
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      padding: 20px 22px 26px;
-      overflow-y: auto;
+      display: none; flex-direction: column; align-items: center;
+      justify-content: space-between; padding: 20px 22px 26px; overflow-y: auto;
     }
     .login-screen.show { display: flex; }
     .login-box { width: 100%; max-width: 420px; margin: auto 0; }
     .rwa-logo-tile {
-      width: 82px; height: 82px;
-      border-radius: 22px;
-      background: #fff7ed;
-      border: 1.5px solid #fde68a;
+      width: 82px; height: 82px; border-radius: 22px;
+      background: #fff7ed; border: 1.5px solid #fde68a;
       box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
       display: flex; align-items: center; justify-content: center;
-      margin: 0 auto 18px;
-      overflow: hidden;
+      margin: 0 auto 18px; overflow: hidden;
     }
     .rwa-input-pill {
       display: flex; align-items: center; gap: 10px;
-      background: #ffffff;
-      border: 1.5px solid #d1d5db;
-      border-radius: 999px;
-      padding: 12px 16px;
-      transition: 0.2s;
+      background: #ffffff; border: 1.5px solid #d1d5db;
+      border-radius: 999px; padding: 12px 16px; transition: 0.2s;
     }
     .rwa-input-pill:focus-within { border-color: var(--rwa-blue); box-shadow: 0 0 0 3px rgba(11,110,243,0.14); }
-    .rwa-input-pill input {
-      border: 0; outline: 0; background: transparent;
-      flex: 1; font-size: 14px; font-weight: 600; color: #0f172a;
-    }
+    .rwa-input-pill input { border: 0; outline: 0; background: transparent; flex: 1; font-size: 14px; font-weight: 600; color: #0f172a; }
     .rwa-btn-blue {
-      width: 100%;
-      background: var(--rwa-blue);
-      color: #fff;
-      border: 0;
-      border-radius: 14px;
-      padding: 14px;
-      font-size: 15px;
-      font-weight: 800;
-      cursor: pointer;
-      box-shadow: 0 8px 18px rgba(11, 110, 243, 0.28);
+      width: 100%; background: var(--rwa-blue); color: #fff; border: 0;
+      border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 800;
+      cursor: pointer; box-shadow: 0 8px 18px rgba(11, 110, 243, 0.28);
     }
     .rwa-btn-blue:active { transform: scale(0.98); }
 
-    /* HOME BANNER CAROUSEL */
+    /* HOME BANNER & 3-COL GRID */
     .banner-carousel {
-      position: relative;
-      border-radius: 16px;
-      overflow: hidden;
-      background: #0f172a;
-      aspect-ratio: 16 / 9;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
-      cursor: pointer;
+      position: relative; border-radius: 16px; overflow: hidden;
+      background: #0f172a; aspect-ratio: 16 / 9;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14); cursor: pointer;
     }
     .banner-dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
     .banner-dot { width: 7px; height: 7px; border-radius: 99px; background: #cbd5e1; transition: 0.25s; }
     .banner-dot.active { width: 18px; background: var(--rwa-blue); }
 
-    /* EXACT 3-COLUMN RWA HOME GRID TILES */
-    .rwa-grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-    }
+    .rwa-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .rwa-tile {
-      background: var(--rwa-card);
-      border: 1px solid var(--rwa-border);
-      border-radius: 14px;
-      padding: 14px 8px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      gap: 8px;
-      min-height: 108px;
-      cursor: pointer;
-      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
-      transition: transform 0.15s ease, border-color 0.15s ease;
+      background: var(--rwa-card); border: 1px solid var(--rwa-border);
+      border-radius: 14px; padding: 14px 8px;
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; text-align: center; gap: 8px;
+      min-height: 108px; cursor: pointer;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04); transition: transform 0.15s ease;
     }
     .rwa-tile:active { transform: scale(0.96); border-color: var(--rwa-blue); }
     .rwa-tile-icon { font-size: 28px; line-height: 1; }
     .rwa-tile-lbl { font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--rwa-text); }
 
-    /* FLOATING 4-ICON BOTTOM PILL BAR (EXACT SCREENSHOT MATCH) */
+    /* CATEGORY & FILTER PILLS */
+    .cat-pill {
+      padding: 6px 13px; border-radius: 99px;
+      border: 1px solid var(--rwa-border); background: var(--rwa-card);
+      color: var(--rwa-text); font-size: 11.5px; font-weight: 800;
+      white-space: nowrap; cursor: pointer; flex-shrink: 0;
+    }
+    .cat-pill.active { background: #0b6ef3; color: #fff; border-color: #0b6ef3; }
+
+    /* FLOATING 4-ICON BOTTOM PILL BAR */
     .sky-bottom-pill-wrap {
-      position: fixed;
-      bottom: 12px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: calc(100% - 28px);
-      max-width: 480px;
-      z-index: 45;
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      width: calc(100% - 28px); max-width: 480px; z-index: 45;
     }
     .sky-bottom-pill {
-      background: rgba(255, 255, 255, 0.96);
-      backdrop-filter: blur(14px);
-      border: 1px solid var(--rwa-border);
-      border-radius: 999px;
-      padding: 6px 10px;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(14px);
+      border: 1px solid var(--rwa-border); border-radius: 999px;
+      padding: 6px 10px; display: grid; grid-template-columns: repeat(4, 1fr);
       box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
     }
     body.dark-mode .sky-bottom-pill { background: rgba(19, 28, 49, 0.96); }
     .pill-tab {
-      background: transparent; border: 0;
-      padding: 9px 0;
-      border-radius: 999px;
+      background: transparent; border: 0; padding: 9px 0; border-radius: 999px;
       display: flex; align-items: center; justify-content: center;
-      color: var(--rwa-sub);
-      font-size: 20px;
-      cursor: pointer;
-      transition: 0.2s;
+      color: var(--rwa-sub); font-size: 20px; cursor: pointer; transition: 0.2s;
     }
-    .pill-tab.active {
-      background: #e8f1ff;
-      color: #0b6ef3;
-      font-weight: 900;
-    }
+    .pill-tab.active { background: #e8f1ff; color: #0b6ef3; font-weight: 900; }
     body.dark-mode .pill-tab.active { background: rgba(11, 110, 243, 0.22); color: #60a5fa; }
 
-    /* PROGRESS REPORT DARK NAVY THEME (EXACT SCREENSHOT MATCH) */
+    /* PROGRESS REPORT DARK NAVY THEME */
     .progress-navy-wrap {
       background: linear-gradient(180deg, #1b2234 0%, #0b142d 28%, #070e24 100%);
-      color: #fff;
-      flex: 1;
+      color: #fff; flex: 1;
       padding-bottom: calc(115px + env(safe-area-inset-bottom, 0px)) !important;
     }
     .prog-tab-btn {
-      padding: 8px 14px;
-      border-radius: 10px 10px 0 0;
-      background: rgba(255, 255, 255, 0.14);
-      color: #e2e8f0;
-      border: 0;
-      font-size: 12px;
-      font-weight: 800;
-      cursor: pointer;
+      padding: 8px 14px; border-radius: 10px 10px 0 0;
+      background: rgba(255, 255, 255, 0.14); color: #e2e8f0; border: 0;
+      font-size: 12px; font-weight: 800; cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px;
     }
     .prog-tab-btn.active { background: #ffffff; color: #0f172a; }
     .prog-stat-card {
-      background: #ffffff;
-      color: #0f172a;
-      border-radius: 16px;
-      padding: 16px 12px;
-      text-align: center;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+      background: #ffffff; color: #0f172a; border-radius: 16px;
+      padding: 16px 12px; text-align: center; box-shadow: 0 8px 20px rgba(0,0,0,0.18);
     }
     .donut-ring {
-      width: 158px; height: 158px;
-      border-radius: 50%;
-      margin: 12px auto;
+      width: 158px; height: 158px; border-radius: 50%; margin: 12px auto;
       display: flex; align-items: center; justify-content: center;
       background: conic-gradient(#1d4ed8 0deg, #e2e8f0 0deg);
     }
     .donut-hole {
-      width: 104px; height: 104px;
-      border-radius: 50%;
-      background: #ffffff;
+      width: 104px; height: 104px; border-radius: 50%; background: #ffffff;
       display: flex; align-items: center; justify-content: center;
       font-size: 22px; font-weight: 900; color: #1d4ed8;
     }
 
-    /* CARDS & BADGES */
+    /* CARDS & STATUS PILLS */
     .sky-card {
-      background: var(--rwa-card);
-      border: 1px solid var(--rwa-border);
-      border-radius: 16px;
-      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+      background: var(--rwa-card); border: 1px solid var(--rwa-border);
+      border-radius: 16px; box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
     }
     .status-pill-btn {
-      font-size: 10.5px; font-weight: 800;
-      padding: 5px 10px; border-radius: 99px;
-      border: 1px solid transparent; cursor: pointer;
+      font-size: 10.5px; font-weight: 800; padding: 5px 10px;
+      border-radius: 99px; border: 1px solid transparent; cursor: pointer;
     }
     .st-not { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
     .st-done { background: #dcfce7; color: #15803d; border-color: #86efac; }
     .st-rev { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
 
     /* SIDE DRAWER */
-    .drawer-backdrop {
-      position: fixed; inset: 0; z-index: 70;
-      background: rgba(15, 23, 42, 0.55);
-      display: none;
-    }
+    .drawer-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, 0.55); display: none; }
     .drawer-backdrop.show { display: block; }
     .drawer-panel {
       width: 82%; max-width: 310px; height: 100%;
-      background: var(--rwa-card);
-      color: var(--rwa-text);
-      display: flex; flex-direction: column;
-      overflow-y: auto;
+      background: var(--rwa-card); color: var(--rwa-text);
+      display: flex; flex-direction: column; overflow-y: auto;
       box-shadow: 6px 0 28px rgba(0,0,0,0.28);
     }
 
-    /* 99% TRANSPARENT BORDERLESS VIDEO PLAYER (Webportal-main style) */
+    /* =========================================================
+       BORDERLESS PRO OTT VIDEO PLAYER (EXACT player_2.js — NO SPLIT, NO BORDER!)
+       ========================================================= */
     .player-overlay {
       position: fixed; inset: 0; z-index: 90;
       background: #0a0a0a; color: #fff;
-      display: none; flex-direction: column;
-      overflow-y: auto;
+      display: none; flex-direction: column; overflow-y: auto;
     }
     .player-overlay.show { display: flex; }
-    .yt-seek::-webkit-slider-runnable-track { height: 5px; background: rgba(255,255,255,0.32); border-radius: 99px; }
-    .yt-seek::-webkit-slider-thumb {
-      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
-      background: #ef4444; margin-top: -4px;
+
+    #hlsScreen {
+      background: #000;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+    #hlsScreen video {
+      display: block; width: 100%; height: 100%;
+      object-fit: contain; background: #000; transition: filter 0.15s ease;
+    }
+    #hlsScreen:fullscreen {
+      width: 100vw !important; height: 100vh !important; aspect-ratio: auto !important;
+      display: flex; align-items: center; justify-content: center; background: #000;
+    }
+    #hlsScreen:fullscreen video { width: 100vw !important; height: 100vh !important; object-fit: contain; }
+    #ytAntiLeakShield { background: transparent !important; }
+
+    .buffer-overlay {
+      position: absolute; inset: 0; background: rgba(0, 0, 0, 0.4);
+      display: flex; align-items: center; justify-content: center; z-index: 18; pointer-events: none;
+    }
+    .spinner-ring {
+      width: 44px; height: 44px; border: 4px solid rgba(255, 255, 255, 0.3);
+      border-top-color: #38bdf8; border-radius: 50%; animation: spinLoader 0.75s linear infinite;
+    }
+    @keyframes spinLoader { to { transform: rotate(360deg); } }
+
+    .gesture-hud {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.86); color: #fff; padding: 5px 13px;
+      border-radius: 99px; font-size: 11.5px; font-weight: 900; z-index: 20; pointer-events: none;
+    }
+    .seek-ripple {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      background: rgba(255, 255, 255, 0.22); backdrop-filter: blur(4px);
+      color: #fff; padding: 12px 16px; border-radius: 99px;
+      font-size: 13px; font-weight: 900; z-index: 19; pointer-events: none;
+    }
+    .seek-ripple.left { left: 10%; }
+    .seek-ripple.right { right: 10%; }
+
+    .audio-only-cover, .autoplay-overlay {
+      position: absolute; inset: 0; background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(2,132,199,0.9));
+      z-index: 22; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px;
+    }
+    .screen-lock-overlay {
+      position: absolute; inset: 0; z-index: 35;
+      display: flex; align-items: flex-start; justify-content: flex-end; padding: 12px; background: transparent;
     }
     .player-watermark {
-      position: absolute; z-index: 32; pointer-events: none;
-      font-size: 11px; font-weight: 800; color: rgba(255,255,255,0.28);
-      background: rgba(0,0,0,0.18); padding: 2px 8px; border-radius: 6px;
+      position: absolute; z-index: 14; pointer-events: none;
+      font-size: 10.5px; font-weight: 800; color: rgba(255,255,255,0.28);
+      background: rgba(0,0,0,0.16); padding: 2px 8px; border-radius: 6px;
       animation: wmFloat 18s infinite alternate ease-in-out;
     }
-    @keyframes wmFloat {
-      0% { top: 14%; left: 10%; }
-      50% { top: 68%; left: 58%; }
-      100% { top: 22%; left: 62%; }
+    @keyframes wmFloat { 0% { top: 14%; left: 10%; } 50% { top: 68%; left: 58%; } 100% { top: 22%; left: 62%; } }
+
+    #playerControlsBar.controls {
+      position: absolute; bottom: 0; left: 0; right: 0; padding: 7px 9px;
+      background: linear-gradient(to top, rgba(0,0,0,0.68), rgba(0,0,0,0.08));
+      z-index: 15 !important; transition: opacity 0.25s ease, visibility 0.25s ease !important;
+      opacity: 1; visibility: visible;
     }
+    #playerControlsBar.hidden-controls {
+      opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;
+    }
+    .seek-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .seek { height: 5px; accent-color: #ef4444; cursor: pointer; border-radius: 99px; }
+    .time-inline {
+      font-size: 10px; font-weight: 800; color: #fff; background: rgba(0,0,0,0.38);
+      padding: 2px 6px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .buttons-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .ctrl-icon-btn {
+      background: rgba(0, 0, 0, 0.24); color: #fff; border: 0; border-radius: 50%;
+      width: 29px; height: 29px; display: flex; align-items: center; justify-content: center;
+      font-size: 12.5px; cursor: pointer; transition: transform 0.14s ease;
+    }
+    .ctrl-icon-btn:active { transform: scale(0.92); }
+    .ctrl-icon-btn.active-loop { background: #4f46e5 !important; }
+    .play-main-icon { background: rgba(2, 132, 199, 0.72); }
+    .pdf-icon-1 { background: rgba(234, 88, 12, 0.68); border-radius: 8px !important; width: auto !important; padding: 0 6px; font-size: 10px; font-weight: 900; }
+    .pdf-icon-2 { background: rgba(219, 39, 119, 0.68); border-radius: 8px !important; width: auto !important; padding: 0 6px; font-size: 10px; font-weight: 900; }
+    .sett-icon { background: rgba(79, 70, 229, 0.65); }
+    .dl-icon { background: rgba(5, 150, 105, 0.65); }
+
+    .ott-settings-popup {
+      position: absolute; right: 10px; bottom: 58px; width: 215px; max-width: 85vw;
+      background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 14px;
+      padding: 10px; z-index: 28 !important; display: none; color: #fff;
+    }
+    .ott-settings-popup.show { display: block; }
+    .sett-header { display: flex; justify-content: space-between; align-items: center; font-weight: 900; font-size: 11px; color: #38bdf8; padding-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,0.15); margin-bottom: 6px; }
+    .sett-close { background: transparent; border: 0; color: #f43f5e; font-size: 12px; font-weight: 900; cursor: pointer; }
+    .sett-title { font-size: 9px; font-weight: 900; color: #7dd3fc; margin-bottom: 4px; text-transform: uppercase; }
+    .sett-options { display: flex; flex-wrap: wrap; gap: 4px; }
+    .q-option, .spd-option {
+      background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 3px 7px; border-radius: 6px; font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .q-option.active, .spd-option.active { background: #0284c7; color: #fff; }
+    .progressBox { display: none; margin: 8px 12px; background: #111827; padding: 9px 12px; border-radius: 12px; }
+    .progressBox.show { display: block; }
+    .bar { height: 7px; background: #334155; border-radius: 99px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.2s ease; }
+    .pdf-night-invert { filter: invert(0.92) hue-rotate(180deg); }
     .hide-scrollbar::-webkit-scrollbar { display: none; }
     .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* EXACT INDEX(14) CHECKOUT / MODALS */
+    /* CHECKOUT / MODALS */
     .modal-bg {
       position: fixed; inset: 0; z-index: 95;
-      background: rgba(15, 23, 42, 0.72);
-      backdrop-filter: blur(4px);
+      background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(4px);
       display: none; align-items: center; justify-content: center;
       padding: 16px; overflow-y: auto;
     }
     .modal-bg.show { display: flex; }
-    .price-box {
-      background: #eff6ff; padding: 14px; border-radius: 14px;
-      border: 1.5px dashed #2563eb; margin-bottom: 14px;
-    }
+    .price-box { background: #eff6ff; padding: 14px; border-radius: 14px; border: 1.5px dashed #2563eb; margin-bottom: 14px; }
     body.dark-mode .price-box { background: #1e293b; border-color: #60a5fa; }
     .price-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--rwa-sub); }
     .price-row.final { font-size: 17px; color: var(--rwa-text); border-top: 1px solid var(--rwa-border); padding-top: 8px; margin-top: 6px; margin-bottom: 0; font-weight: 900; }
 
-    /* CBT FULLSCREEN */
+    /* =========================================================
+       EXACT TCS CBT FULL-SCREEN ENGINE (tcs-engine_2.js + style_2.css)
+       ========================================================= */
     .cbt-overlay {
       position: fixed; inset: 0; z-index: 96;
-      background: #f1f5f9; color: #0f172a;
+      background: #eff6ff; color: #0f172a;
       display: none; flex-direction: column; overflow: hidden;
     }
     .cbt-overlay.show { display: flex; }
-    .cbt-opt {
-      border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 12px 14px;
-      background: #fff; cursor: pointer; display: flex; gap: 10px; align-items: flex-start;
-      font-size: 14px; font-weight: 600; margin-bottom: 10px;
-    }
-    .cbt-opt.selected { border-color: #1d4ed8; background: #eff6ff; }
-    .cbt-opt.correct { border-color: #16a34a; background: #dcfce7; }
-    .cbt-opt.wrong { border-color: #dc2626; background: #fee2e2; }
+    .tcs-fullscreen-shell { width: 100vw; height: 100dvh; background: #eff6ff; overflow: hidden; display: flex; flex-direction: column; color: #0f172a; }
+    .tcs-step-page { width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; position: relative; display: flex; flex-direction: column; }
+    .tcs-hidden { display: none !important; }
+    .tcs-page-inner { width: 100%; max-width: 780px; margin: 0 auto; flex: 1; }
 
-    .toast-item {
-      pointer-events: auto; padding: 11px 14px; border-radius: 12px;
-      color: #fff; font-size: 12px; font-weight: 800;
-      box-shadow: 0 10px 24px rgba(0,0,0,0.28);
-    }
+    .tcs-fullscreen-shell.tcs-night-exam #live-test-screen,
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-question-area,
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-tabs-wrapper,
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-footer { background: #070f21 !important; color: #f1f5f9 !important; border-color: #1e293b !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-q-card-inner { background: #0f1c36 !important; border-color: #1e3a5f !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-q-info-bar,
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-arrows { background: #0d182e !important; color: #cbd5e1 !important; border-color: #1e293b !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-q-text { color: #f8fafc !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-option { background: #132240 !important; color: #f8fafc !important; border-color: #253b63 !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-option.selected { background: #1e3a8a !important; border-color: #38bdf8 !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-tab { color: #94a3b8 !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-tab.active { background: #132240 !important; color: #38bdf8 !important; border-bottom-color: #38bdf8 !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-drawer { background: #0b152a !important; color: #f1f5f9 !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-dr-header,
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-legend,
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-accordion { background: #111f3b !important; border-color: #23375e !important; color: #f1f5f9 !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-acc-header { color: #93c5fd !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-acc-stats,
+    .tcs-fullscreen-shell.tcs-night-exam .tcs-leg-item { color: #cbd5e1 !important; }
+    .tcs-fullscreen-shell.tcs-night-exam .st-not-ans { background: #0f1c36 !important; border-color: #475569 !important; color: #cbd5e1 !important; }
+
+    #start-screen { background: linear-gradient(180deg, #eff8ff 0%, #dbeafe 100%); align-items: center; justify-content: center; padding: 14px; }
+    .start-card { background: #ffffff; width: 100%; max-width: 500px; border-radius: 24px; padding: 20px; max-height: 94vh; overflow-y: auto; box-shadow: 0 20px 45px rgba(30, 58, 138, 0.16); border: 1.5px solid #e0f2fe; }
+    .stats-box { background: #f8fafc; padding: 14px; border-radius: 16px; border: 1.5px solid #e2e8f0; margin-top: 14px; }
+    .start-btn { width: 100%; background: linear-gradient(135deg, #2563eb, #3730a3); color: #fff; border: 0; padding: 14px; border-radius: 14px; font-size: 15px; font-weight: 900; margin-top: 14px; cursor: pointer; }
+
+    #live-test-screen { background: #f0f9ff; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+    .tcs-header { background: #141c6b; color: #fff; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; z-index: 20; }
+    .tcs-hdr-mini { padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,0.14); color: #fff; font-weight: 800; font-size: 11px; border: 1px solid rgba(255,255,255,0.22); cursor: pointer; }
+    .tcs-hamburger { font-size: 23px; line-height: 1; cursor: pointer; color: #fff; padding: 2px 7px; }
+    .tcs-tabs-wrapper { background: #fff; border-bottom: 1px solid #e2e8f0; overflow-x: auto; white-space: nowrap; flex-shrink: 0; }
+    .tcs-tab { display: inline-block; padding: 11px 15px; font-size: 13px; font-weight: 700; color: #64748b; cursor: pointer; border-bottom: 3px solid transparent; }
+    .tcs-tab.active { color: #1d4ed8; border-bottom-color: #2563eb; font-weight: 900; background: #eff6ff; }
+    .tcs-tab.locked { opacity: 0.55; cursor: not-allowed; }
+    .tcs-q-info-bar { background: #f8fafc; padding: 8px 13px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; flex-shrink: 0; }
+    .tcs-q-pill-num, .tcs-q-pill-time { padding: 3px 9px; border-radius: 99px; background: #e2e8f0; color: #0f172a; font-weight: 900; font-size: 11.5px; }
+    .tcs-m-pos { background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 99px; font-weight: 900; font-size: 11px; }
+    .tcs-m-neg { background: #fee2e2; color: #b91c1c; padding: 3px 8px; border-radius: 99px; font-weight: 900; font-size: 11px; }
+    .tcs-question-area { padding: 14px 14px 150px 14px; flex: 1; overflow-y: auto; max-width: 920px; width: 100%; margin: 0 auto; }
+    .tcs-q-card-inner { background: #fff; border: 1.5px solid #e2e8f0; border-radius: 18px; padding: 16px 14px; box-shadow: 0 6px 20px rgba(15,23,42,0.05); }
+    .tcs-option { border: 1.5px solid #cbd5e1; border-radius: 13px; padding: 12px 14px; margin-bottom: 10px; font-size: 15px; display: flex; align-items: center; cursor: pointer; background: #fff; }
+    .tcs-option.selected { border: 2px solid #2563eb; background: #eff6ff; }
+    .tcs-footer { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; z-index: 25; border-top: 1px solid #e2e8f0; }
+    .tcs-arrows { display: flex; justify-content: space-between; align-items: center; padding: 4px 14px; background: #f8fafc; border-bottom: 1px solid #f1f5f9; max-width: 920px; margin: 0 auto; }
+    .tcs-arrow-btn { background: none; border: 0; font-size: 19px; font-weight: 900; color: #1e3a8a; cursor: pointer; padding: 4px 14px; }
+    .tcs-actions-row { display: flex; padding: 8px 10px; gap: 7px; max-width: 920px; margin: 0 auto; }
+    .tcs-btn { flex: 1; padding: 10px 6px; font-size: 12px; font-weight: 800; border-radius: 11px; text-align: center; cursor: pointer; border: 1.5px solid #cbd5e1; background: #fff; color: #1e293b; }
+    .tcs-btn-submit { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .tcs-btn-save { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+    .tcs-drawer-overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.65); z-index: 200; opacity: 0; pointer-events: none; transition: 0.25s ease; }
+    .tcs-drawer-overlay.show { opacity: 1; pointer-events: auto; }
+    .tcs-drawer { position: absolute; right: 0; top: 0; width: 84%; max-width: 350px; height: 100%; background: #fff; display: flex; flex-direction: column; transform: translateX(100%); transition: 0.25s ease-out; }
+    .tcs-drawer-overlay.show .tcs-drawer { transform: translateX(0); }
+    .tcs-dr-header { display: flex; align-items: center; border-bottom: 1px solid #e2e8f0; }
+    .tcs-dr-tab { flex: 1; text-align: center; padding: 14px; font-size: 13.5px; font-weight: 800; border-bottom: 3px solid transparent; color: #64748b; cursor: pointer; }
+    .tcs-dr-tab.active { color: #2563eb; border-bottom-color: #2563eb; }
+    .tcs-dr-close { padding: 12px 16px; font-size: 18px; font-weight: 900; cursor: pointer; color: #ef4444; }
+    .tcs-dr-content { padding: 14px; overflow-y: auto; flex: 1; }
+    .tcs-legend { margin-bottom: 12px; background: #f8fafc; padding: 11px; border-radius: 12px; border: 1px solid #e2e8f0; }
+    .tcs-leg-item { display: flex; align-items: center; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; }
+    .tcs-leg-item:last-child { margin-bottom: 0; }
+    .tcs-circ { width: 13px; height: 13px; border-radius: 50%; margin-right: 9px; display: inline-block; }
+    .c-marked { background: #facc15; } .c-attempt { background: #2563eb; } .c-unattempt { border: 2px solid #94a3b8; }
+    .tcs-accordion { margin-bottom: 11px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 11px; background: #fff; }
+    .tcs-acc-header { display: flex; justify-content: space-between; font-weight: 800; font-size: 13.5px; margin-bottom: 5px; cursor: pointer; color: #1e3a8a; }
+    .tcs-acc-stats { display: flex; gap: 12px; font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 10px; }
+    .tcs-q-grid { grid-template-columns: repeat(5, 1fr); gap: 8px; display: none; }
+    .tcs-q-grid.open { display: grid; }
+    .tcs-q-box { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 800; cursor: pointer; border-radius: 10px; margin: 0 auto; }
+    .st-ans { background: #2563eb; color: #fff; } .st-not-ans { border: 2px solid #cbd5e1; color: #334155; background: #f8fafc; }
+    .st-mark { background: #facc15; color: #0f172a; } .st-mark-ans { background: #facc15; color: #1e3a8a; border: 2px solid #2563eb; position: relative; }
+    .st-mark-ans::after { content: '✓'; position: absolute; bottom: -2px; right: 2px; font-size: 10px; font-weight: 900; }
+
+    #submit-screen { background: #eff6ff; padding: 16px; }
+    .submit-header { font-size: 17px; font-weight: 900; text-align: center; margin-bottom: 14px; background: #1e248a; color: #fff; padding: 14px; border-radius: 16px; }
+    .section-summary-card, .confirm-actions-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+    .btn-yes { background: #1e248a; color: #fff; border: 0; padding: 12px 18px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .btn-no { background: #fff; color: #1e248a; border: 1.5px solid #1e248a; padding: 12px 18px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
+
+    #analysis-screen, #solutions-screen, #full-sol-screen { background: #eff6ff; }
+    .analysis-header, .sol-header, .fs-header { background: #141c6b; color: #fff; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; font-weight: 800; position: sticky; top: 0; z-index: 20; }
+    .remark-banner { text-align: center; padding: 11px; margin: 12px 14px 0 14px; border-radius: 14px; font-weight: 800; font-size: 13.5px; }
+    .rem-excellent { background: #dcfce7; color: #166534; } .rem-great { background: #dbeafe; color: #1e40af; } .rem-poor { background: #fee2e2; color: #991b1b; }
+    .a-card { background: #fff; border-radius: 18px; padding: 16px; margin: 12px 14px; box-shadow: 0 4px 14px rgba(15,23,42,0.06); }
+    .hm-cell { height: 34px; border-radius: 10px; font-size: 11px; font-weight: 900; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .hm-fc { background: #dcfce7; color: #15803d; border: 1.5px solid #86efac; }
+    .hm-sc { background: #dbeafe; color: #1d4ed8; border: 1.5px solid #93c5fd; }
+    .hm-fw { background: #fef3c7; color: #b45309; border: 1.5px solid #fcd34d; }
+    .hm-sw { background: #fee2e2; color: #be123c; border: 1.5px solid #fca5a5; }
+    .hm-un { background: #f1f5f9; color: #64748b; border: 1.5px solid #cbd5e1; }
+    .donut-container { display: flex; justify-content: center; margin: 14px 0; }
+    .donut-chart { width: 160px; height: 160px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+    .donut-inner { width: 106px; height: 106px; background: #fff; border-radius: 50%; }
+    .chart-legend { display: flex; justify-content: center; gap: 14px; font-size: 12px; font-weight: 700; color: #475569; }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 11px; height: 11px; border-radius: 4px; }
+    .bg-green { background: #22c55e; } .bg-red { background: #ef4444; } .bg-cyan { background: #6366f1; }
+    .comp-table { width: 100%; border-collapse: collapse; text-align: center; font-size: 12px; }
+    .comp-table th, .comp-table td { padding: 8px 5px; border: 1px solid #e2e8f0; }
+    .col-you { background: #f3e8ff; } .col-top { background: #dcfce7; } .col-avg { background: #e0e7ff; }
+    .row-lbl { text-align: left; font-weight: 700; color: #475569; }
+    .sc-you, .sc-avg { background: #e9d5ff; font-weight: 800; } .sc-top { background: #9333ea; color: #fff; font-weight: 800; }
+    .time-stats-box { display: flex; gap: 10px; height: 104px; margin-top: 12px; }
+    .ts-left { flex: 1.2; background: #22c55e; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 13px; text-align: center; }
+    .ts-right { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .ts-rt-top { flex: 0.5; background: #6366f1; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 11px; }
+    .ts-rt-bot { flex: 1; background: #ef4444; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 13px; text-align: center; }
+    .sec-title { font-size: 16px; font-weight: 900; margin: 16px 14px 6px 14px; }
+    .subj-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .subj-name { font-size: 14.5px; font-weight: 900; color: #1e3a8a; }
+    .black-circle { width: 54px; height: 54px; background: #1e3a8a; border-radius: 50%; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .black-circle span:first-child { font-size: 9px; opacity: 0.8; } .black-circle span:last-child { font-size: 13.5px; font-weight: 900; }
+    .subj-q-stats { text-align: center; font-size: 12px; font-weight: 700; margin-bottom: 10px; color: #64748b; }
+    .time-split { display: flex; justify-content: space-between; text-align: center; font-size: 12px; }
+    .time-split .col { flex: 1; }
+    .c-green { color: #16a34a; font-weight: 800; } .c-red { color: #dc2626; font-weight: 800; } .c-grey { color: #64748b; font-weight: 800; }
+    .val-num { font-size: 14.5px; font-weight: 900; margin: 2px 0; } .val-time { color: #64748b; font-size: 11px; }
+
+    .filters { display: flex; gap: 8px; padding: 10px 14px; background: #fff; overflow-x: auto; border-bottom: 1px solid #e2e8f0; position: sticky; top: 48px; z-index: 15; }
+    .flt-btn { padding: 6px 14px; border-radius: 99px; border: 1.5px solid #cbd5e1; font-size: 12px; font-weight: 800; color: #475569; background: #fff; white-space: nowrap; cursor: pointer; }
+    .flt-active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .sol-container { padding: 14px; }
+    .sol-item { display: flex; gap: 11px; position: relative; margin-bottom: 14px; }
+    .sol-num-col { display: flex; flex-direction: column; align-items: center; width: 40px; flex-shrink: 0; }
+    .sol-num { width: 38px; height: 38px; background: #2563eb; color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 12.5px; position: relative; z-index: 2; }
+    .sol-status-icon { position: absolute; right: -4px; top: -4px; width: 18px; height: 18px; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 10px; border: 2px solid #fff; }
+    .st-corr { background: #22c55e; } .st-wr { background: #ef4444; } .st-una { background: #64748b; }
+    .sol-line { width: 2px; border-left: 2px dashed #94a3b8; flex-grow: 1; margin-top: 2px; margin-bottom: -14px; z-index: 1; }
+    .sol-card { background: #fff; border-radius: 16px; padding: 14px; flex: 1; min-width: 0; box-shadow: 0 4px 12px rgba(15,23,42,0.06); border: 1px solid #e2e8f0; }
+    .sol-sec-badge { display: inline-block; background: #dbeafe; color: #1e40af; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 800; margin-bottom: 7px; }
+    .fs-q-info { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; flex-wrap: wrap; gap: 8px; }
+    .fs-q-pill { background: #1e248a; color: #fff; padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 800; }
+    .time-compare-badge { display: inline-flex; align-items: center; background: #e2e8f0; padding: 4px 10px; border-radius: 99px; font-size: 11px; font-weight: 800; color: #1e293b; }
+    .fs-content { padding: 0 14px 16px 14px; }
+    .fs-opt { border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff; }
+    .fs-opt.correct { border: 2px solid #22c55e; background: #f0fdf4; }
+    .fs-opt.wrong { border: 2px solid #ef4444; background: #fef2f2; }
+    .fs-opt-perc { font-size: 11px; font-weight: 800; color: #15803d; background: #dcfce7; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+    .fs-exp-title { font-size: 14.5px; font-weight: 900; margin-bottom: 7px; color: #1e3a8a; }
+    .fs-bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; padding: 11px 14px; border-top: 1px solid #e2e8f0; display: flex; gap: 10px; z-index: 25; }
+    .btn-prev-sol { flex: 1; background: #fff; color: #334155; border: 1.5px solid #cbd5e1; padding: 11px; border-radius: 13px; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .btn-next { flex: 1; background: linear-gradient(135deg, #2563eb, #3730a3); color: #fff; border: 0; padding: 11px; border-radius: 13px; font-size: 14px; font-weight: 800; cursor: pointer; }
+
+    .toast-item { pointer-events: auto; padding: 11px 14px; border-radius: 12px; color: #fff; font-size: 12px; font-weight: 800; box-shadow: 0 10px 24px rgba(0,0,0,0.28); }
   </style>
 </head>
 <body>
 
   <!-- TOAST STACK -->
-  <div id="skyToastStack" class="fixed top-4 right-4 z-[99999] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+  <div id="skyToastStack" class="fixed top-4 right-4 z-[999999] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
 
-  <!-- MAINTENANCE / BAN GATE OVERLAY (Feature #13) -->
-  <div id="maintenanceOverlay" class="fixed inset-0 z-[99990] bg-slate-950/95 text-white hidden items-center justify-center p-6 text-center">
+  <!-- MAINTENANCE / BAN GATE OVERLAY -->
+  <div id="maintenanceOverlay" class="fixed inset-0 z-[999990] bg-slate-950/95 text-white hidden items-center justify-center p-6 text-center">
     <div class="max-w-sm w-full bg-slate-900 border border-slate-700 rounded-3xl p-7 space-y-4 shadow-2xl">
       <div id="maintIcon" class="text-5xl">🚧</div>
       <h2 id="maintTitle" class="text-xl font-black">App Under Maintenance</h2>
@@ -401,7 +555,7 @@
     </div>
   </div>
 
-  <!-- NEW VERSION UPDATE MODAL (Feature #13) -->
+  <!-- NEW VERSION UPDATE MODAL -->
   <div id="updateModal" class="modal-bg">
     <div class="sky-card max-w-sm w-full p-6 text-center space-y-3">
       <div class="text-4xl">🚀</div>
@@ -413,7 +567,7 @@
     </div>
   </div>
 
-  <!-- STARTUP WHATSAPP & TELEGRAM BACKUP POPUP (Feature #10) -->
+  <!-- STARTUP WHATSAPP & TELEGRAM BACKUP POPUP -->
   <div id="backupPopupModal" class="modal-bg">
     <div class="sky-card max-w-sm w-full p-6 text-center space-y-4">
       <div class="w-14 h-14 rounded-2xl bg-blue-100 text-blue-700 text-3xl flex items-center justify-center mx-auto">🔔</div>
@@ -430,7 +584,7 @@
   </div>
 
   <!-- =========================================================
-       2-STEP RWA LOGIN SCREENS (EXACT SCREENSHOT 1 & 2 MATCH)
+       2-STEP RWA LOGIN SCREENS
        ========================================================= -->
   <div id="loginStep1" class="login-screen">
     <div class="w-full max-w-md flex justify-end">
@@ -470,7 +624,6 @@
 
       <div id="loginErrBox" class="hidden mb-3 p-3 rounded-xl bg-rose-100 text-rose-800 text-xs font-extrabold"></div>
 
-      <!-- Password / Token Mode Switch -->
       <div id="passInputGroup">
         <div class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide mb-2">ENTER YOUR PASSWORD</div>
         <div class="rwa-input-pill mb-2">
@@ -497,7 +650,6 @@
         <textarea id="loginJwtInput" rows="3" placeholder="eyJ0eXAiOiJKV1Qi..." class="w-full p-3 rounded-2xl border border-slate-300 text-xs font-mono outline-none"></textarea>
       </div>
 
-      <!-- Optional Referral Code (Feature #15) -->
       <div class="mb-4">
         <input id="loginRefCode" type="text" placeholder="🎁 Referral Code (Optional — Get Bonus Coins)" class="w-full px-4 py-2.5 rounded-full border border-dashed border-amber-400 bg-amber-50/70 text-xs font-bold text-slate-800 outline-none uppercase">
       </div>
@@ -512,7 +664,6 @@
        ========================================================= -->
   <div class="app-shell">
 
-    <!-- BLUE TOP APP BAR (EXACT SCREENSHOT MATCH) -->
     <header id="skyTopBar" class="rwa-topbar">
       <div class="flex items-center gap-2 min-w-0">
         <button id="topMenuOrBackBtn" onclick="handleTopLeftAction()" class="rwa-icon-btn text-xl">☰</button>
@@ -533,7 +684,6 @@
       </div>
     </header>
 
-    <!-- SMART APK / WEB-APP INSTALL STRIP -->
     <div id="apkInstallBar" class="hidden bg-slate-900 text-white px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
       <div class="flex items-center gap-2 min-w-0">
         <span>📲</span>
@@ -547,7 +697,6 @@
 
     <!-- ==================== VIEW 1: HOME SCREEN ==================== -->
     <main id="viewHome" class="sky-view active p-3.5 space-y-3.5">
-      <!-- Greeting + Coin Balance + Exam Countdown -->
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
           <h2 class="text-lg font-black truncate">Hello, <span id="homeUserName">Student</span></h2>
@@ -559,7 +708,6 @@
         </div>
       </div>
 
-      <!-- AUTO-PRIORITY BANNER CAROUSEL (Feature #11: Newest Course/Test/Admin Banner Always First!) -->
       <div>
         <div id="homeBannerCarousel" class="banner-carousel" onclick="onActiveBannerClick()">
           <div class="w-full h-full flex flex-col items-center justify-center text-white p-4 text-center bg-gradient-to-br from-blue-700 to-indigo-900">
@@ -571,7 +719,6 @@
         <div id="homeBannerDots" class="banner-dots"></div>
       </div>
 
-      <!-- CONTINUE LEARNING STRIP (Feature #19) -->
       <div id="homeContinueStrip" class="hidden sky-card p-3 flex items-center justify-between gap-3 border-l-4 border-blue-600 cursor-pointer" onclick="resumeLastWatchedClass()">
         <div class="min-w-0">
           <div class="text-[10px] font-black text-blue-600 uppercase">▶ Continue Learning</div>
@@ -580,7 +727,6 @@
         <span class="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-black text-[11px] shrink-0">Resume</span>
       </div>
 
-      <!-- 3-COLUMN RWA HOME GRID -->
       <div id="homeGridTiles" class="rwa-grid-3">
         <div class="rwa-tile" data-ft="paid_classes" onclick="switchSkyView('courses')">
           <div class="rwa-tile-icon">💻</div>
@@ -616,13 +762,11 @@
         </div>
       </div>
 
-      <!-- SCORE & RANK CALCULATOR FULL-WIDTH CARD (EXACT SCREENSHOT 7 MATCH) -->
       <div data-ft="rank_calculator" onclick="openUtilityView('calculator')" class="sky-card p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition">
         <div class="text-3xl">🏆</div>
         <div class="font-black text-base">Score & Rank Calculator</div>
       </div>
 
-      <!-- QUICK DESK ROW (Help Support, Required Desk, Reviews, Flashcards) -->
       <div class="grid grid-cols-2 gap-2.5">
         <button data-ft="help_support" onclick="openUtilityView('support')" class="sky-card p-3 flex items-center gap-2.5 text-left cursor-pointer border-0">
           <span class="text-xl">🆘</span>
@@ -643,17 +787,19 @@
       </div>
     </main>
 
-    <!-- ==================== VIEW 2: PAID CLASSES (VAULT + LIVE SERVER + TREE + 3-STATE) ==================== -->
+    <!-- ==================== VIEW 2: PAID CLASSES ==================== -->
     <section id="viewCourses" class="sky-view p-3.5 space-y-3">
       <div id="coursesSubHeader" class="flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <div id="coursesCrumb" class="text-[10px] font-black uppercase text-blue-600">Vault + Live Server</div>
+          <div id="coursesCrumb" class="text-[10px] font-black uppercase text-blue-600">Rojgar Live + Course Vault</div>
           <h2 id="coursesHeading" class="text-lg font-black truncate">Paid Classes</h2>
         </div>
-        <button id="coursesBackBtn" onclick="coursesGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="loadCoursesList(true)" class="px-2.5 py-1.5 rounded-xl bg-blue-100 text-blue-800 text-xs font-extrabold border-0 cursor-pointer" title="Refresh">🔄</button>
+          <button id="coursesBackBtn" onclick="coursesGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
+        </div>
       </div>
-      <!-- Revision / Status Filter (shown on lectures view) -->
-      <div id="lectureStatusFilters" class="hidden flex gap-1.5 overflow-x-auto pb-1">
+      <div id="lectureStatusFilters" class="hidden flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
         <button onclick="filterLecturesByStatus('all', this)" class="status-pill-btn st-done">All</button>
         <button onclick="filterLecturesByStatus('not_complete', this)" class="status-pill-btn st-not">Not Complete</button>
         <button onclick="filterLecturesByStatus('completed', this)" class="status-pill-btn st-not">✅ Completed</button>
@@ -663,23 +809,46 @@
       <div id="coursesListBody" class="space-y-3"></div>
     </section>
 
-    <!-- ==================== VIEW 3: PAID TEST SERIES (LIVE + MONGODB BACKUP FALLBACK) ==================== -->
+    <!-- ==================== VIEW 3: PAID TEST SERIES ==================== -->
     <section id="viewTests" class="sky-view p-3.5 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <div id="testsCrumb" class="text-[10px] font-black uppercase text-indigo-600">Live + MongoDB Backup</div>
+          <div id="testsCrumb" class="text-[10px] font-black uppercase text-indigo-600">Live Server + Cloud Vault</div>
           <h2 id="testsHeading" class="text-lg font-black truncate">Paid Test Series</h2>
         </div>
-        <button id="testsBackBtn" onclick="testsGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="forceRefreshTestsView()" class="px-2.5 py-1.5 rounded-xl bg-blue-100 text-blue-800 text-xs font-extrabold border-0 cursor-pointer" title="Sync">🔄</button>
+          <button id="testsBackBtn" onclick="testsGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
+        </div>
       </div>
+
+      <!-- Series Category Filter Bar (Exact app_2.js) -->
+      <div id="testsCategoryBar" class="flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
+        <button onclick="applySkySeriesCategory('all', this)" class="cat-pill active">All</button>
+        <button onclick="applySkySeriesCategory('ssc', this)" class="cat-pill">SSC</button>
+        <button onclick="applySkySeriesCategory('police', this)" class="cat-pill">Police</button>
+        <button onclick="applySkySeriesCategory('railway', this)" class="cat-pill">Railway</button>
+        <button onclick="applySkySeriesCategory('defense', this)" class="cat-pill">Defense</button>
+        <button onclick="applySkySeriesCategory('up', this)" class="cat-pill">UP / State</button>
+        <button onclick="applySkySeriesCategory('bank', this)" class="cat-pill">Banking</button>
+      </div>
+
+      <!-- Test Titles Filter Bar (Exact app_2.js) -->
+      <div id="testsFilterChipsBar" class="hidden flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
+        <button onclick="applySkyTestTitleFilter('all', this)" class="cat-pill active">All Tests</button>
+        <button onclick="applySkyTestTitleFilter('unattempted', this)" class="cat-pill">Unattempted</button>
+        <button onclick="applySkyTestTitleFilter('attempted', this)" class="cat-pill">Attempted</button>
+        <button onclick="applySkyTestTitleFilter('paused', this)" class="cat-pill">Paused</button>
+        <button onclick="applySkyTestTitleFilter('haspdf', this)" class="cat-pill">Has PDF</button>
+      </div>
+
       <div id="testsSourceBanner" class="hidden p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-900"></div>
       <div id="testsListBody" class="space-y-3"></div>
     </section>
 
-    <!-- ==================== VIEW 4: PROGRESS REPORT (EXACT DARK NAVY SCREENSHOTS 8-13) ==================== -->
+    <!-- ==================== VIEW 4: PROGRESS REPORT ==================== -->
     <section id="viewProgress" class="sky-view p-0">
       <div class="progress-navy-wrap">
-        <!-- Dark Profile Header -->
         <div class="px-4 pt-4 pb-0 bg-gradient-to-b from-slate-800/70 to-transparent">
           <div class="flex items-center gap-3.5 mb-4">
             <div class="relative w-14 h-14 rounded-xl bg-slate-700 border-2 border-slate-500 flex items-center justify-center text-2xl font-black text-white">
@@ -693,7 +862,6 @@
             </div>
           </div>
 
-          <!-- 3 Exact Tabs: Overview | Analytics | Courses -->
           <div class="flex items-center gap-2">
             <button onclick="switchProgressTab('overview')" data-ptab="overview" class="prog-tab-btn active">🌐 Overview</button>
             <button onclick="switchProgressTab('analytics')" data-ptab="analytics" class="prog-tab-btn">📊 Engagement</button>
@@ -702,7 +870,6 @@
         </div>
 
         <div class="p-3.5 space-y-3.5">
-          <!-- 2x2 Summary Stat Cards -->
           <div class="grid grid-cols-2 gap-3">
             <div class="prog-stat-card">
               <div class="w-10 h-10 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center mx-auto text-lg">🎥</div>
@@ -730,7 +897,6 @@
             </div>
           </div>
 
-          <!-- Progress Dynamic Tab Panels -->
           <div id="progPanelOverview" class="space-y-3.5">
             <div class="bg-white text-slate-900 rounded-2xl p-4 shadow-lg">
               <div class="flex justify-between items-center mb-3">
@@ -770,12 +936,12 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 5: NOTIFICATIONS FEED (EXACT SCREENSHOT 6 + DEEP LINKS) ==================== -->
+    <!-- ==================== VIEW 5: NOTIFICATIONS ==================== -->
     <section id="viewNotifications" class="sky-view p-3.5 space-y-3">
       <div id="notificationsListBody" class="space-y-3"></div>
     </section>
 
-    <!-- ==================== VIEW 6: DOWNLOADS HUB (EXACT SCREENSHOT 7) ==================== -->
+    <!-- ==================== VIEW 6: DOWNLOADS ==================== -->
     <section id="viewDownloads" class="sky-view p-3.5 space-y-3">
       <div class="flex items-center gap-2">
         <button id="dlTabVideos" onclick="switchDownloadsTab('videos')" class="px-4 py-2 rounded-xl bg-blue-700 text-white font-extrabold text-xs border-0 cursor-pointer">Videos</button>
@@ -784,7 +950,7 @@
       <div id="downloadsListBody" class="flex-1 flex flex-col"></div>
     </section>
 
-    <!-- ==================== VIEW 7: PROFILE SCREEN (EXACT SCREENSHOT 4 & 5 MATCH) ==================== -->
+    <!-- ==================== VIEW 7: PROFILE ==================== -->
     <section id="viewProfile" class="sky-view p-3.5 space-y-3.5">
       <div class="text-center pt-2">
         <div class="relative w-24 h-24 rounded-full bg-slate-200 mx-auto flex items-center justify-center text-4xl text-slate-500 font-black">
@@ -794,7 +960,6 @@
         <h3 id="profTopName" class="font-black text-base mt-2.5">Student</h3>
       </div>
 
-      <!-- Coin Wallet Quick Strip -->
       <div onclick="openUtilityView('refer')" class="sky-card p-3.5 flex items-center justify-between cursor-pointer bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200">
         <div>
           <div class="text-[11px] font-black text-amber-800 uppercase">🪙 My Refer & Coin Wallet</div>
@@ -803,7 +968,6 @@
         <span class="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs">Open →</span>
       </div>
 
-      <!-- Personal Details -->
       <div class="sky-card p-4 space-y-3">
         <div class="font-black text-sm flex items-center gap-2 border-b border-slate-100 pb-2">👤 Personal Details</div>
         <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">👤 Full Name</span><b id="profFullName">--</b></div>
@@ -812,7 +976,6 @@
         <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">🔒 Login Mode</span><b id="profLoginMode">Active Session</b></div>
       </div>
 
-      <!-- Other Details -->
       <div class="sky-card p-4 space-y-3">
         <div class="flex items-center justify-between border-b border-slate-100 pb-2">
           <div class="font-black text-sm flex items-center gap-2">ℹ️ Other Details</div>
@@ -825,7 +988,6 @@
         <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">🎯 Target Exam</span><b id="profTargetExam">SSC GD</b></div>
       </div>
 
-      <!-- Logout & Share Box (Exact Screenshot 5 Card) -->
       <div class="grid grid-cols-2 gap-3">
         <button onclick="confirmSkyLogout()" class="sky-card p-4 flex flex-col items-center justify-center gap-1.5 cursor-pointer border-0">
           <span class="text-xl">🚪</span>
@@ -840,12 +1002,12 @@
       <div id="profVersionText" class="text-center text-xs font-semibold text-slate-400 pt-1">version 9.1.0 (910)</div>
     </section>
 
-    <!-- ==================== VIEW 8: UNIVERSAL UTILITY SCREEN ==================== -->
+    <!-- ==================== VIEW 8: UTILITY ==================== -->
     <section id="viewUtility" class="sky-view p-3.5 space-y-3">
       <div id="utilityBody" class="space-y-3"></div>
     </section>
 
-    <!-- FLOATING 4-ICON BOTTOM PILL BAR (EXACT SCREENSHOT MATCH) -->
+    <!-- FLOATING 4-ICON BOTTOM PILL BAR -->
     <div id="skyBottomBarWrap" class="sky-bottom-pill-wrap">
       <nav class="sky-bottom-pill">
         <button onclick="switchSkyView('home')" data-bnav="home" class="pill-tab active" title="Home">🏠</button>
@@ -857,9 +1019,7 @@
 
   </div><!-- /app-shell -->
 
-  <!-- =========================================================
-       SLIDE-OUT SIDE DRAWER (≡)
-       ========================================================= -->
+  <!-- SLIDE-OUT SIDE DRAWER -->
   <div id="skyDrawerBackdrop" class="drawer-backdrop" onclick="if(event.target===this) toggleSideDrawer(false)">
     <aside class="drawer-panel">
       <div class="p-5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white">
@@ -891,75 +1051,156 @@
   </div>
 
   <!-- =========================================================
-       99% TRANSPARENT BORDERLESS VIDEO PLAYER OVERLAY + 3-STATE STATUS
+       BORDERLESS PRO OTT VIDEO PLAYER OVERLAY (EXACT player_2.js — NO SPLIT, NO BORDER!)
        ========================================================= -->
   <div id="skyPlayerOverlay" class="player-overlay">
     <div class="w-full max-w-4xl mx-auto flex flex-col flex-1">
-      <div id="playerStage" class="relative w-full aspect-video bg-black group select-none">
+      <!-- Slim Top Header (Borderless) -->
+      <div id="playerHeaderBar" class="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#0f172a]">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <button onclick="closeSkyPlayer()" id="closePlayerBtn" class="bg-transparent border-0 text-white text-xl font-black cursor-pointer px-1">←</button>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+          <h3 id="playingTitle" class="font-extrabold text-xs sm:text-sm truncate m-0">Class Video</h3>
+        </div>
+        <button onclick="closeSkyPlayer()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-black text-[11px] border-0 cursor-pointer shrink-0">✖ Close</button>
+      </div>
+
+      <input id="url" type="hidden" value="">
+
+      <!-- PURE BORDERLESS VIDEO STAGE (NO BORDER, NO SPLIT!) -->
+      <div id="hlsScreen" class="select-none">
         <div id="playerWatermark" class="player-watermark hidden"></div>
-        <video id="skyVideo" playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
-        <iframe id="skyYtFrame" class="hidden w-full h-full border-0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+        <div id="bufferLoader" class="buffer-overlay hidden"><div class="spinner-ring"></div></div>
+        <div id="gestureHud" class="gesture-hud hidden">⚡ 2.0x Speed</div>
+        <div id="rippleLeft" class="seek-ripple left hidden">⏪ -10s</div>
+        <div id="rippleRight" class="seek-ripple right hidden">⏩ +10s</div>
 
-        <!-- Top Transparent Overlay Bar -->
-        <div id="playerTopOverlay" class="absolute top-0 left-0 right-0 p-3 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent z-30">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <button onclick="closeSkyPlayer()" class="bg-transparent border-0 text-white text-xl font-black cursor-pointer">←</button>
-            <div id="playerTitleTxt" class="text-xs sm:text-sm font-extrabold truncate">Class Video</div>
-          </div>
-          <button onclick="togglePlayerSettMenu()" class="bg-black/30 border-0 text-white text-sm px-2.5 py-1 rounded-lg cursor-pointer">⚙️ <span id="playerSpdBadge">1x</span></button>
+        <div id="audioOnlyBanner" class="audio-only-cover hidden">
+          <div class="text-5xl animate-bounce">🎧</div>
+          <div class="font-black text-sm text-white mt-2">Audio-Only Study Mode</div>
+          <button onclick="toggleAudioOnlyMode()" class="mt-3 px-4 py-1.5 rounded-full bg-sky-500 text-white text-xs font-extrabold border-0 cursor-pointer">🎬 Show Video</button>
         </div>
 
-        <!-- Center 99% Transparent Controls -->
-        <div id="playerCenterOverlay" class="absolute inset-0 flex items-center justify-center gap-12 z-20 pointer-events-none">
-          <button onclick="playerSeekDelta(-10)" class="pointer-events-auto bg-black/20 border-0 text-white w-12 h-12 rounded-full text-lg font-black cursor-pointer">⏪</button>
-          <button id="playerPlayPauseBtn" onclick="playerTogglePlay()" class="pointer-events-auto bg-black/30 border-0 text-white w-16 h-16 rounded-full text-2xl font-black cursor-pointer">⏸</button>
-          <button onclick="playerSeekDelta(10)" class="pointer-events-auto bg-black/20 border-0 text-white w-12 h-12 rounded-full text-lg font-black cursor-pointer">⏩</button>
+        <div id="screenUnlockOverlay" class="screen-lock-overlay hidden">
+          <button onclick="togglePlayerScreenLock(false)" class="px-4 py-2 rounded-full bg-black/75 text-white font-extrabold text-xs border border-white/40 cursor-pointer">🔓 Unlock Screen</button>
         </div>
 
-        <!-- Bottom Red Seek Bar -->
-        <div id="playerBottomOverlay" class="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/80 to-transparent z-30 space-y-1">
-          <div class="flex items-center justify-between text-[11px] font-bold">
-            <span id="playerTimeTxt">00:00 / 00:00</span>
-            <button onclick="playerToggleFullscreen()" class="bg-transparent border-0 text-white text-base cursor-pointer">⛶</button>
+        <div id="autoPlayOverlay" class="autoplay-overlay hidden">
+          <div class="text-xs uppercase font-black text-sky-300">Up Next in <span id="autoPlayCountdown">5</span>s</div>
+          <div id="autoPlayNextTitle" class="font-black text-sm text-white mt-1 max-w-xs text-center">Next Class</div>
+          <div class="flex gap-2 mt-3">
+            <button onclick="playNextClassNow()" class="px-4 py-1.5 rounded-xl bg-sky-500 text-white text-xs font-black border-0 cursor-pointer">▶ Play Now</button>
+            <button onclick="cancelAutoPlayNext()" class="px-4 py-1.5 rounded-xl bg-white/20 text-white text-xs font-black border-0 cursor-pointer">Cancel</button>
           </div>
-          <input id="playerSeekBar" type="range" min="0" max="1000" value="0" oninput="playerSeekToRange(this.value)" class="yt-seek w-full appearance-none bg-transparent cursor-pointer">
         </div>
 
-        <!-- Speed & Quality Popup -->
-        <div id="playerSettPopup" class="hidden absolute right-3 top-12 z-40 bg-slate-900/95 border border-slate-700 rounded-xl p-3 w-48 space-y-2 text-xs">
-          <div class="font-black text-sky-400">⚡ Playback Speed</div>
-          <div class="flex flex-wrap gap-1">
-            <button onclick="setPlayerSpeed(0.75)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">0.75x</button>
-            <button onclick="setPlayerSpeed(1)" class="px-2 py-1 rounded bg-blue-600 text-white border-0 cursor-pointer">1x</button>
-            <button onclick="setPlayerSpeed(1.25)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">1.25x</button>
-            <button onclick="setPlayerSpeed(1.5)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">1.5x</button>
-            <button onclick="setPlayerSpeed(2)" class="px-2 py-1 rounded bg-slate-800 text-white border-0 cursor-pointer">2x</button>
+        <video id="video" playsinline preload="metadata" crossorigin="anonymous"></video>
+
+        <!-- Pro OTT Settings Menu (Quality, Speed, Sleep Timer, Auto-Play) -->
+        <div id="settingsMenu" class="ott-settings-popup">
+          <div class="sett-header">
+            <span>⚙️ Pro Player Settings</span>
+            <button onclick="toggleSettingsMenu()" class="sett-close">✕</button>
           </div>
-          <div id="playerQualityWrap" class="hidden space-y-1">
-            <div class="font-black text-sky-400 pt-1">🎬 Quality</div>
-            <div id="playerQualityBtns" class="flex flex-wrap gap-1"></div>
+          <div class="sett-section">
+            <div class="sett-title">🎬 Video Quality</div>
+            <div id="qualityList" class="sett-options"><div class="q-option active">1080p HD</div></div>
+          </div>
+          <div class="sett-section mt-2">
+            <div class="sett-title">⚡ Speed</div>
+            <div class="sett-options">
+              <div class="spd-option" data-spd="0.5" onclick="changeSpd(0.5, this)">0.5x</div>
+              <div class="spd-option" data-spd="0.75" onclick="changeSpd(0.75, this)">0.75x</div>
+              <div class="spd-option active" data-spd="1" onclick="changeSpd(1, this)">1.0x</div>
+              <div class="spd-option" data-spd="1.25" onclick="changeSpd(1.25, this)">1.25x</div>
+              <div class="spd-option" data-spd="1.5" onclick="changeSpd(1.5, this)">1.5x</div>
+              <div class="spd-option" data-spd="1.75" onclick="changeSpd(1.75, this)">1.75x</div>
+              <div class="spd-option" data-spd="2" onclick="changeSpd(2, this)">2.0x</div>
+            </div>
+          </div>
+          <div class="sett-section mt-2">
+            <div class="sett-title">🌙 Sleep Timer</div>
+            <select id="sleepTimerSelect" onchange="setPlayerSleepTimer(this.value)" class="w-full bg-slate-800 text-white text-[11px] font-bold rounded-lg p-1.5 border border-white/20 outline-none">
+              <option value="0">Off</option>
+              <option value="15">15 Minutes</option>
+              <option value="30">30 Minutes</option>
+              <option value="45">45 Minutes</option>
+              <option value="60">60 Minutes</option>
+            </select>
+          </div>
+          <div class="sett-section mt-2 flex items-center justify-between">
+            <span class="sett-title mb-0">⏭️ Auto-Play Next</span>
+            <input id="autoPlayNextToggle" type="checkbox" checked class="accent-sky-500">
+          </div>
+        </div>
+
+        <!-- 100% Transparent Auto-Hide Controls Bar (Exact player_2.js) -->
+        <div id="playerControlsBar" class="controls">
+          <div class="seek-row relative">
+            <div class="relative flex-1 flex items-center">
+              <input id="seek" class="seek w-full" type="range" min="0" max="1000" value="0">
+              <div id="seekNotesMarkers" class="absolute inset-0 pointer-events-none"></div>
+            </div>
+            <span id="time" class="time-inline">00:00 / 00:00</span>
+          </div>
+
+          <div class="buttons-row">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button id="back" class="ctrl-icon-btn" title="10s Back">⏪</button>
+              <button id="toggle" class="ctrl-icon-btn play-main-icon" title="Play/Pause">⏸</button>
+              <button id="next" class="ctrl-icon-btn" title="10s Forward">⏩</button>
+              <button id="mute" class="ctrl-icon-btn" title="Mute/Unmute">🔊</button>
+              <button id="abLoopBtn" onclick="cycleAbLoop()" class="ctrl-icon-btn" title="A-B Loop">🔁</button>
+              <button id="screenshotBtn" onclick="captureBoardScreenshot()" class="ctrl-icon-btn" title="Screenshot">📸</button>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button id="audioOnlyBtn" onclick="toggleAudioOnlyMode()" class="ctrl-icon-btn" title="Audio Only">🎧</button>
+              <button id="screenLockBtn" onclick="togglePlayerScreenLock(true)" class="ctrl-icon-btn" title="Lock">🔒</button>
+              <button id="playerPdf1" onclick="openInlinePlayerPdf(1)" class="ctrl-icon-btn pdf-icon-1 hidden" title="PDF 1">📄1</button>
+              <button id="playerPdf2" onclick="openInlinePlayerPdf(2)" class="ctrl-icon-btn pdf-icon-2 hidden" title="PDF 2">📄2</button>
+              <button id="pip" class="ctrl-icon-btn" title="PiP">🖼️</button>
+              <button id="download" class="ctrl-icon-btn dl-icon" title="Download MP4">⬇</button>
+              <button onclick="toggleSettingsMenu()" class="ctrl-icon-btn sett-icon" title="Settings">⚙️</button>
+              <button id="fs" class="ctrl-icon-btn" title="Fullscreen">⛶</button>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Dark Scrollable Action Bar Below Video (3-State Status + PDF + Report Error!) -->
-      <div class="bg-[#121212] px-3 py-3 flex items-center gap-2 overflow-x-auto whitespace-nowrap hide-scrollbar border-b border-slate-800">
-        <!-- 3-State Video Class Status Button (Not Complete -> Completed -> Revision) -->
+      <div id="ytScreen" class="hidden aspect-video bg-black">
+        <iframe id="ytFrame" class="w-full h-full border-0" src="" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+      </div>
+
+      <!-- Download Progress & Loop Badge -->
+      <div id="abLoopBadge" class="hidden mx-3 mt-2 px-3 py-1 rounded-full bg-indigo-600 text-white text-[11px] font-black w-fit">🔁 Loop: --</div>
+      <div id="downloadBox" class="progressBox">
+        <div id="downloadText" class="text-xs font-extrabold mb-1 text-sky-300">Preparing download…</div>
+        <div class="bar"><i id="bar"></i></div>
+      </div>
+
+      <!-- Scrollable Action Bar Below Video (3-State Status + PDFs + Report Error) -->
+      <div class="bg-[#121212] px-3 py-2.5 flex items-center gap-2 overflow-x-auto whitespace-nowrap hide-scrollbar border-b border-slate-800">
         <button id="playerStatusCycleBtn" onclick="cycleActiveLectureStatus()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-extrabold text-xs border border-slate-600 cursor-pointer shrink-0">⭕ Not Complete</button>
         <button id="playerBtnPdf1" onclick="openInlinePlayerPdf(1)" class="hidden px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs border-0 cursor-pointer shrink-0">📄 View PDF</button>
         <button id="playerBtnPdf2" onclick="openInlinePlayerPdf(2)" class="hidden px-3.5 py-2 rounded-xl bg-pink-600 text-white font-extrabold text-xs border-0 cursor-pointer shrink-0">📄 PDF 2</button>
         <button onclick="reportActiveLectureError()" class="px-3.5 py-2 rounded-xl bg-rose-900/80 text-rose-200 font-extrabold text-xs border border-rose-700 cursor-pointer shrink-0">🚩 Report Error</button>
       </div>
 
-      <!-- Embedded Inline Borderless PDF Viewer -->
-      <div id="inlinePlayerPdfBox" class="hidden relative w-full h-[60vh] bg-slate-900">
-        <button onclick="closeInlinePlayerPdf()" class="absolute top-3 left-3 z-40 px-3 py-1.5 rounded-lg bg-rose-600/80 text-white text-xs font-black border-0 cursor-pointer">✖ Close PDF</button>
-        <iframe id="inlinePlayerPdfFrame" class="w-full h-full border-0" src=""></iframe>
+      <!-- Inline Borderless PDF Viewer (No Split, Clean Below Video) -->
+      <div id="inlinePlayerPdfBox" class="hidden relative w-full bg-slate-900">
+        <div class="px-3 py-2 bg-slate-900 flex items-center justify-between gap-2 text-xs">
+          <button onclick="closeInlinePlayerPdf()" class="px-3 py-1 rounded-lg bg-rose-600 text-white font-black border-0 cursor-pointer">✖ Close PDF</button>
+          <div class="flex gap-1.5">
+            <button onclick="toggleInlinePdfNight()" class="px-2.5 py-1 rounded-lg bg-slate-700 text-white font-bold border-0 cursor-pointer">🌙 Night</button>
+            <a id="inlineRawPdfLink" href="#" target="_blank" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold no-underline">⬇ Save</a>
+          </div>
+        </div>
+        <iframe id="inlinePlayerPdfFrame" class="w-full h-[65vh] border-0 bg-slate-950" src=""></iframe>
       </div>
 
       <!-- Up Next Classes -->
       <div class="p-3.5 space-y-2.5 flex-1 bg-slate-950">
-        <div class="text-xs font-black text-sky-400 uppercase">⏭️ Up Next in Course</div>
+        <div class="text-xs font-black text-sky-400 uppercase">⏭️ Up Next in Topic</div>
         <div id="playerUpNextList" class="space-y-2"></div>
       </div>
     </div>
@@ -970,13 +1211,14 @@
     <div class="p-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
       <button onclick="closeFullscreenPdf()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">✖ Close</button>
       <div id="fullPdfTitle" class="text-xs font-extrabold truncate flex-1 text-center">PDF Viewer</div>
+      <button onclick="document.getElementById('fullPdfFrame').classList.toggle('pdf-night-invert')" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">🌙</button>
       <a id="fullPdfRawLink" href="#" target="_blank" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-black text-xs no-underline">⬇ Save</a>
     </div>
     <iframe id="fullPdfFrame" class="w-full flex-1 border-0 bg-slate-950" src=""></iframe>
   </div>
 
   <!-- =========================================================
-       EXACT INDEX(14).HTML PURCHASE / UNLOCK MODAL (+ REFER COINS!)
+       PURCHASE / UNLOCK MODAL (+ REFER COINS + DUAL UPI/QR/UTR)
        ========================================================= -->
   <div id="unlockModal" class="modal-bg">
     <div class="sky-card max-w-md w-full overflow-hidden max-h-[92vh] flex flex-col">
@@ -989,7 +1231,6 @@
       </div>
 
       <div class="p-4 overflow-y-auto space-y-3.5">
-        <!-- Exact Index(14) Price Breakdown Box + Coins Discount -->
         <div class="price-box">
           <div class="price-row"><span>Base Price:</span> <b id="chkBasePrice">₹499</b></div>
           <div class="price-row" style="color:#10b981;"><span>Coupon Discount:</span> <b id="chkCouponDisc">- ₹0</b></div>
@@ -997,13 +1238,11 @@
           <div class="price-row final"><span>Final Price:</span> <b id="chkFinalPrice">₹499</b></div>
         </div>
 
-        <!-- Coupon Code Row -->
         <div class="flex gap-2">
           <input id="chkCouponInput" type="text" placeholder="Enter Coupon Code" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold uppercase outline-none">
           <button onclick="applySkyCoupon()" class="px-4 rounded-xl bg-emerald-600 text-white font-extrabold text-xs border-0 cursor-pointer">Apply</button>
         </div>
 
-        <!-- Refer Coins Apply Box (Feature #15) -->
         <div id="chkCoinsBox" class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
           <div>
             <div class="text-xs font-black text-amber-900">🪙 Use Wallet Coins (<span id="chkAvailCoins">0</span> avail)</div>
@@ -1015,13 +1254,11 @@
           </label>
         </div>
 
-        <!-- Exact Index(14) Dual UPI & QR Payment Buttons -->
         <div id="chkUpiButtonsGroup" class="space-y-2">
           <button onclick="payViaSkyUPI()" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm border-0 cursor-pointer shadow">📱 Pay Now with UPI App</button>
           <button onclick="showSkyQrModal()" class="w-full py-3 rounded-xl bg-blue-600 text-white font-extrabold text-sm border-0 cursor-pointer shadow">📷 Show QR Code to Pay</button>
         </div>
 
-        <!-- 12-Digit UTR Submit -->
         <div id="chkUtrGroup" class="space-y-2 pt-2 border-t border-slate-200">
           <div class="text-[11px] font-bold text-center text-slate-600">After payment, enter 12-Digit Reference / UTR No:</div>
           <input id="chkUtrInput" type="number" placeholder="e.g. 3124xxxxxxxx" class="w-full px-3 py-3 rounded-xl border-2 border-blue-200 text-center font-black tracking-wider text-blue-700 outline-none">
@@ -1029,7 +1266,6 @@
 
         <button id="chkSubmitBtn" onclick="submitSkyUtrUnlock()" class="rwa-btn-blue">Submit for Verification</button>
 
-        <!-- Activation Code Quick Redeem (Admin.html XXXX-XXXX-XXXX-XXXX) -->
         <details class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
           <summary class="font-extrabold cursor-pointer text-indigo-700">🔑 Have an Activation Code? Redeem Here</summary>
           <div class="flex gap-2 mt-2">
@@ -1038,19 +1274,17 @@
           </div>
         </details>
 
-        <!-- Payment Instructions -->
         <div class="p-3 rounded-xl bg-blue-50 text-xs">
           <div class="font-black text-blue-900 mb-1">How to Buy?</div>
           <p id="chkPayInstructions" class="text-[11px] text-slate-600 whitespace-pre-wrap m-0">Loading instructions...</p>
         </div>
 
-        <!-- Trust Booster: Weekly Toppers & Verified Reviews -->
         <div id="chkTrustWidget" class="space-y-2 pt-1"></div>
       </div>
     </div>
   </div>
 
-  <!-- EXACT INDEX(14) QR CODE MODAL -->
+  <!-- QR CODE MODAL -->
   <div id="qrModal" class="modal-bg">
     <div class="sky-card max-w-xs w-full p-6 text-center space-y-3">
       <h3 class="font-black text-base">Scan QR to Pay</h3>
@@ -1065,33 +1299,291 @@
   </div>
 
   <!-- =========================================================
-       BUILT-IN TCS CBT MOCK TEST ENGINE OVERLAY
+       EXACT ULTRA-PRO TCS CBT MOCK TEST ENGINE OVERLAY (tcs-engine_2.js)
        ========================================================= -->
   <div id="skyCbtOverlay" class="cbt-overlay">
-    <div id="cbtHeader" class="bg-[#1a237e] text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2 min-w-0">
-        <button onclick="exitSkyCbt()" class="px-2.5 py-1 rounded-lg bg-white/15 text-white font-black text-xs border-0 cursor-pointer">← Exit</button>
-        <span id="cbtTimerTxt" class="font-mono font-black text-sm">00:60:00</span>
+    <div id="tcs-app-wrapper" class="tcs-fullscreen-shell">
+
+      <!-- STEP 1: START & OPTIONAL SUBJECT SELECTION + STRICT MODE -->
+      <div id="start-screen" class="tcs-step-page">
+        <div class="start-card">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-3">
+            <button onclick="exitCbtTest()" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 font-bold text-xs border-0 cursor-pointer">← Back</button>
+            <span id="tcs-series-tag" class="px-3 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-black uppercase">TCS CBT PATTERN</span>
+          </div>
+          <h2 id="tcs-start-title" class="text-base font-black text-slate-900 mb-3">Mock Test</h2>
+          <div id="subjects-selection-container"></div>
+          <div class="stats-box"></div>
+
+          <label class="flex items-center justify-between gap-3 p-3 my-3 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer text-left">
+            <div>
+              <div class="text-xs font-black text-rose-900">🛡️ Strict Real-Exam Mode (Optional)</div>
+              <div class="text-[11px] font-bold text-rose-700/80">Fullscreen lock • Last 5-min beep • 3 tab switch auto-submit</div>
+            </div>
+            <input id="strictExamToggle" type="checkbox" class="w-5 h-5 accent-rose-600 shrink-0">
+          </label>
+
+          <button id="tcs-start-btn" class="start-btn" onclick="startTest()">Start Test ➔</button>
+        </div>
       </div>
-      <div class="flex items-center gap-1.5">
-        <button onclick="toggleCbtLang()" class="px-2 py-1 rounded bg-white/15 text-white text-xs font-black border-0 cursor-pointer">A/अ</button>
-        <button id="cbtBookmarkBtn" onclick="bookmarkActiveCbtQ()" class="px-2 py-1 rounded bg-amber-500 text-white text-xs font-black border-0 cursor-pointer">☆</button>
-        <button onclick="toggleCbtPalette()" class="px-2.5 py-1 rounded bg-white/15 text-white text-sm font-black border-0 cursor-pointer">≡</button>
+
+      <!-- STEP 2: LIVE CBT TEST SCREEN -->
+      <div id="live-test-screen" class="tcs-step-page tcs-hidden">
+        <div class="tcs-header">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="tcs-timer-display" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs sm:text-sm font-black tracking-wide">00:60:00</span>
+            <span id="tcsTabSwitchBadge" class="hidden px-2 py-0.5 rounded bg-amber-500 text-white text-[10px] font-black">⚠️ 0</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button onclick="adjustTcsFont(-1)" class="tcs-hdr-mini">A-</button>
+            <button onclick="adjustTcsFont(1)" class="tcs-hdr-mini">A+</button>
+            <button id="tcsNightBtn" onclick="toggleTcsNightMode()" class="tcs-hdr-mini" title="Night Exam">🌙</button>
+            <button onclick="toggleTcsLangMode()" id="tcs-lang-btn" class="tcs-hdr-mini">A/अ</button>
+            <button onclick="toggleTcsFullScreen()" class="tcs-hdr-mini hidden sm:inline-block" title="Fullscreen">⛶</button>
+            <div class="tcs-hamburger" onclick="toggleTcsPalette()" title="Question Palette">≡</div>
+          </div>
+        </div>
+
+        <div class="tcs-tabs-wrapper" id="tcs-tabs-container"></div>
+
+        <div class="tcs-q-info-bar">
+          <div class="flex items-center gap-1.5">
+            <span class="tcs-q-pill-num">Q.<span id="tcs-q-num">1</span></span>
+            <span class="tcs-q-pill-time">⏱ <span id="tcs-q-time">00:00</span></span>
+            <span class="tcs-m-pos" id="tcs-live-pos">+2</span>
+            <span class="tcs-m-neg" id="tcs-live-neg">-0.5</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="flagCurrentLiveQuestion()" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 border border-rose-300 font-extrabold text-xs cursor-pointer" title="Report Question Error">🚩</button>
+            <button id="tcs-bookmark-btn" onclick="toggleCurrentQuestionBookmark()" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 font-extrabold text-xs cursor-pointer">☆ Save</button>
+          </div>
+        </div>
+
+        <div class="tcs-question-area" id="tcs-question-scroll-box">
+          <div class="tcs-q-card-inner">
+            <div class="tcs-q-text" id="tcs-q-text">Loading...</div>
+            <div id="tcs-options-container"></div>
+          </div>
+        </div>
+
+        <div class="tcs-footer">
+          <div class="tcs-arrows">
+            <button class="tcs-arrow-btn" onclick="prevQuestion()">❮</button>
+            <span id="tcs-footer-sec-info" class="text-xs font-bold opacity-65 self-center truncate px-2">Section 1</span>
+            <button class="tcs-arrow-btn" onclick="nextQuestion()">❯</button>
+          </div>
+          <div class="tcs-actions-row">
+            <button class="tcs-btn tcs-btn-submit" id="btn-submit-dynamic" onclick="handleDynamicSubmit()">Submit</button>
+            <button class="tcs-btn" onclick="markForReview()">Mark</button>
+            <button class="tcs-btn" onclick="clearResponse()">Clear</button>
+            <button class="tcs-btn tcs-btn-save" onclick="saveAndNext()">Save & Next</button>
+          </div>
+        </div>
+
+        <div class="tcs-drawer-overlay" id="tcs-palette" onclick="if(event.target === this) toggleTcsPalette()">
+          <div class="tcs-drawer">
+            <div class="tcs-dr-header">
+              <div class="tcs-dr-tab active">Grid View</div>
+              <div class="tcs-dr-tab" onclick="prepareSubmit()">Summary</div>
+              <div class="tcs-dr-close" onclick="toggleTcsPalette()">✕</div>
+            </div>
+            <div class="tcs-dr-content">
+              <div class="tcs-legend">
+                <div class="tcs-leg-item"><div class="tcs-circ c-attempt"></div> Attempted</div>
+                <div class="tcs-leg-item"><div class="tcs-circ c-marked"></div> Marked For Review</div>
+                <div class="tcs-leg-item"><div class="tcs-circ c-unattempt"></div> Unattempted</div>
+              </div>
+              <div id="tcs-accordion-container"></div>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
-    <div id="cbtBody" class="flex-1 overflow-y-auto p-3.5"></div>
-    <div id="cbtFooter" class="hidden bg-white border-t border-slate-200 p-2.5 flex gap-2 shrink-0">
-      <button onclick="cbtPrevQ()" class="px-3 py-2.5 rounded-xl bg-slate-200 font-black text-xs border-0 cursor-pointer">❮</button>
-      <button onclick="cbtMarkReview()" class="flex-1 py-2.5 rounded-xl bg-amber-100 text-amber-900 font-black text-xs border-0 cursor-pointer">Mark</button>
-      <button onclick="cbtSaveNext()" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs border-0 cursor-pointer">Save & Next</button>
-      <button onclick="cbtConfirmSubmit()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">Submit</button>
-    </div>
-    <!-- Palette Drawer -->
-    <div id="cbtPaletteDrawer" class="hidden fixed inset-0 z-50 bg-black/50 flex justify-end" onclick="if(event.target===this) toggleCbtPalette()">
-      <div class="w-72 bg-white h-full p-4 overflow-y-auto space-y-3">
-        <div class="flex justify-between items-center font-black text-sm"><span>Question Palette</span><button onclick="toggleCbtPalette()" class="bg-transparent border-0 text-rose-600 font-black cursor-pointer">✕</button></div>
-        <div id="cbtPaletteGrid" class="grid grid-cols-5 gap-2"></div>
+
+      <!-- STEP 3: SUBMIT CONFIRMATION -->
+      <div id="submit-screen" class="tcs-step-page tcs-hidden">
+        <div class="tcs-page-inner">
+          <div class="submit-header">Submit Test Summary</div>
+          <div id="submit-summary-container"></div>
+          <div class="confirm-actions-card text-center">
+            <h3 class="text-base font-black text-slate-900 mb-3.5">Are you sure you want to submit?</h3>
+            <div class="flex gap-3">
+              <button class="btn-no flex-1" onclick="closeSubmit()">No, Back to Test</button>
+              <button class="btn-yes flex-1" onclick="submitTest()">Yes, Submit</button>
+            </div>
+          </div>
+        </div>
       </div>
+
+      <!-- STEP 4: DEEP ANALYSIS, 4-COLOUR HEATMAP, CUT-OFF & LEADERBOARD -->
+      <div id="analysis-screen" class="tcs-step-page tcs-hidden">
+        <div class="analysis-header">
+          <button onclick="exitCbtTest()" class="px-3 py-1.5 rounded-lg bg-white/15 text-white font-bold text-xs border-0 cursor-pointer">← Exit</button>
+          <h1 class="text-sm font-black m-0">Analysis & Rank</h1>
+          <div class="flex items-center gap-1.5">
+            <button onclick="shareScorecardPng()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs border-0 cursor-pointer" title="Share PNG">📸</button>
+            <button onclick="exportTestPdfSheet()" class="px-2.5 py-1.5 rounded-lg bg-white/15 text-white font-bold text-xs border border-white/25 cursor-pointer" title="Print PDF">📄</button>
+            <button onclick="reAttemptCbtTest()" class="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs border-0 cursor-pointer" title="Re-Attempt">🔄</button>
+          </div>
+        </div>
+
+        <div class="tcs-page-inner pb-8">
+          <div id="dynamic-remark" class="remark-banner" style="display:none;"></div>
+
+          <div class="a-card">
+            <h2 class="text-base font-black text-slate-900 mb-3">Your Scorecard</h2>
+            <div class="grid grid-cols-2 gap-2.5 mb-3">
+              <div class="p-3 rounded-2xl bg-orange-100/80 flex items-center gap-2.5">
+                <span class="text-2xl">🏆</span>
+                <div><div id="res-score" class="text-base font-black text-slate-900">0/0</div><div class="text-[11px] font-bold text-slate-600">Score</div></div>
+              </div>
+              <div class="p-3 rounded-2xl bg-amber-100/80 flex items-center gap-2.5">
+                <span class="text-2xl">🥇</span>
+                <div><div id="res-rank" class="text-base font-black text-slate-900">--</div><div class="text-[11px] font-bold text-slate-600">All-India Rank</div></div>
+              </div>
+              <div class="p-3 rounded-2xl bg-emerald-100/80 flex items-center gap-2.5">
+                <span class="text-2xl">📈</span>
+                <div><div id="res-perc" class="text-base font-black text-slate-900">--</div><div class="text-[11px] font-bold text-slate-600">Percentile</div></div>
+              </div>
+              <div class="p-3 rounded-2xl bg-sky-100/80 flex items-center gap-2.5">
+                <span class="text-2xl">🎯</span>
+                <div><div id="res-acc" class="text-base font-black text-slate-900">0%</div><div class="text-[11px] font-bold text-slate-600">Accuracy</div></div>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center pt-2 border-t border-slate-100">
+              <div class="p-2 rounded-xl bg-emerald-50"><div id="res-correct" class="font-black text-emerald-700 text-base">0</div><div class="text-[10px] font-bold text-slate-500">Correct ✓</div></div>
+              <div class="p-2 rounded-xl bg-rose-50"><div id="res-incorrect" class="font-black text-rose-700 text-base">0</div><div class="text-[10px] font-bold text-slate-500">Wrong ✕</div></div>
+              <div class="p-2 rounded-xl bg-slate-100"><div id="res-unatt" class="font-black text-slate-700 text-base">0</div><div class="text-[10px] font-bold text-slate-500">Skipped −</div></div>
+            </div>
+          </div>
+
+          <div class="a-card" id="tcsHeatmapCard">
+            <div class="flex justify-between items-center mb-2">
+              <h2 class="text-base font-black text-slate-900">🔥 4-Colour Question Time-Heatmap</h2>
+              <span class="text-[10px] font-extrabold text-slate-500">Tap box → Solution</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-[10px] font-black mb-2.5">
+              <span class="px-2 py-0.5 rounded hm-fc">Fast Correct</span>
+              <span class="px-2 py-0.5 rounded hm-sc">Slow Correct</span>
+              <span class="px-2 py-0.5 rounded hm-fw">Tukka (≤5s)</span>
+              <span class="px-2 py-0.5 rounded hm-sw">Trap (≥60s)</span>
+              <span class="px-2 py-0.5 rounded hm-un">Skipped</span>
+            </div>
+            <div id="tcsHeatmapGrid" class="grid grid-cols-8 sm:grid-cols-10 gap-1.5"></div>
+          </div>
+
+          <div class="a-card" id="tcsCutoffCard">
+            <h2 class="text-base font-black text-slate-900 mb-2">🎯 Category Cut-Off & Selection Predictor</h2>
+            <div id="tcsCutoffBody" class="text-xs space-y-2"></div>
+          </div>
+
+          <div class="a-card" id="tcsLeaderboardCard">
+            <div class="flex justify-between items-center mb-3">
+              <h2 class="text-base font-black text-slate-900">🏆 All-India Top-10 Leaderboard</h2>
+              <span id="lbParticipantsBadge" class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black">Live</span>
+            </div>
+            <div id="tcsLeaderboardBody" class="space-y-1.5 text-xs">Loading live ranks...</div>
+          </div>
+
+          <div class="a-card" id="tcsTimeTrapCard">
+            <h2 class="text-base font-black text-slate-900 mb-2.5">⏱️ Time-Trap & Guesswork Detector</h2>
+            <div id="tcsTimeTrapList" class="space-y-2 text-xs"></div>
+          </div>
+
+          <div class="a-card">
+            <h2 class="text-base font-black text-center mb-3">Comparison</h2>
+            <table class="comp-table">
+              <thead><tr><th style="border:none;"></th><th class="col-you">You</th><th class="col-top">Topper</th><th class="col-avg">Avg</th></tr></thead>
+              <tbody>
+                <tr><td class="row-lbl">Score</td><td class="sc-you" id="cmp-score">0.0</td><td class="sc-top" id="cmp-top">--</td><td class="sc-avg" id="cmp-avg">--</td></tr>
+                <tr><td class="row-lbl">Accuracy</td><td class="ac-you" id="cmp-acc">0%</td><td class="ac-top" id="cmp-top-a">95%</td><td class="ac-avg" id="cmp-avg-a">55%</td></tr>
+                <tr><td class="row-lbl">Correct</td><td class="cr-you" id="cmp-c">0</td><td class="cr-top" id="cmp-top-c">--</td><td class="cr-avg" id="cmp-avg-c">--</td></tr>
+                <tr><td class="row-lbl">Wrong</td><td class="wr-you" id="cmp-w">0</td><td class="wr-top" id="cmp-top-w">--</td><td class="wr-avg" id="cmp-avg-w">--</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="a-card">
+            <div class="donut-container"><div class="donut-chart" id="res-donut"><div class="donut-inner"></div></div></div>
+            <div class="chart-legend">
+              <div class="legend-item"><div class="dot bg-green"></div>Correct</div>
+              <div class="legend-item"><div class="dot bg-red"></div>Incorrect</div>
+              <div class="legend-item"><div class="dot bg-cyan"></div>Unattempted</div>
+            </div>
+            <h3 class="text-center mt-4 text-sm font-black">Time Stats</h3>
+            <div class="time-stats-box">
+              <div class="ts-left" id="ts-box-corr">Correct</div>
+              <div class="ts-right">
+                <div class="ts-rt-top" id="ts-box-una">Unattempted</div>
+                <div class="ts-rt-bot" id="ts-box-inc">Incorrect</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="a-card" id="weak-areas-card" style="display:none; background:#ffebee; border: 1px solid #ffcdd2;">
+            <h3 class="text-rose-700 mb-2 text-center font-black text-sm">⚠️ Weak Subjects to Improve</h3>
+            <ul id="weak-areas-list" class="text-rose-800 text-xs pl-5 leading-relaxed font-bold"></ul>
+          </div>
+
+          <div class="sec-title">Section Wise Stats</div>
+          <div id="analysis-sections-container"></div>
+
+          <div class="px-4 pt-2 flex flex-col gap-2.5">
+            <button class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black text-sm border-0 shadow-lg cursor-pointer" onclick="openSolutions()">View Solutions & Full Analysis ➔</button>
+            <button class="w-full py-3 rounded-2xl bg-rose-50 text-rose-700 border border-rose-300 font-extrabold text-xs cursor-pointer" onclick="reAttemptWrongOnlyFromCurrent()">❌ Re-Attempt Only Wrong Questions</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 5: SOLUTIONS LIST -->
+      <div id="solutions-screen" class="tcs-step-page tcs-hidden">
+        <div class="sol-header">
+          <span class="cursor-pointer px-2 py-1" onclick="closeSolutions()">← Back</span>
+          <span>Solutions</span>
+          <span class="text-base cursor-pointer px-2" onclick="toggleTcsLangMode()">A/अ</span>
+        </div>
+        <div class="filters">
+          <button class="flt-btn flt-active" onclick="filterSol('all', this)">All</button>
+          <button class="flt-btn" onclick="filterSol('correct', this)">Correct</button>
+          <button class="flt-btn" onclick="filterSol('incorrect', this)">Incorrect</button>
+          <button class="flt-btn" onclick="filterSol('unattempted', this)">Unattempted</button>
+        </div>
+        <div class="tcs-page-inner"><div class="sol-container" id="sol-list-container"></div></div>
+      </div>
+
+      <!-- STEP 6: INDIVIDUAL QUESTION FULL SOLUTION -->
+      <div id="full-sol-screen" class="tcs-step-page tcs-hidden">
+        <div class="fs-header">
+          <span class="cursor-pointer px-2 py-1" onclick="closeFullSol()">← List</span>
+          <span>Full Solution</span>
+          <span class="text-base cursor-pointer px-2" onclick="toggleTcsLangMode()">A/अ</span>
+        </div>
+        <div class="tcs-page-inner" style="padding-bottom: 90px;">
+          <div class="fs-q-info">
+            <div class="fs-q-pill" id="fs-q-num">Question 1</div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <div id="fs-q-time-compare"></div>
+              <button id="fs-bookmark-btn" onclick="toggleSolutionQuestionBookmark()" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 font-extrabold text-xs cursor-pointer">☆ Save</button>
+              <button onclick="flagFullSolQuestion()" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 border border-rose-300 font-extrabold text-xs cursor-pointer" title="Report Mistake">🚩</button>
+              <button onclick="copyCurrentQuestionDoubt()" class="px-2 py-1 rounded-lg bg-sky-100 text-sky-900 border border-sky-300 font-extrabold text-xs cursor-pointer" title="Copy Question">📋</button>
+            </div>
+          </div>
+          <div class="fs-content">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 mb-4">
+              <div class="fs-q-txt" id="fs-q-txt">Q Text</div>
+              <div id="fs-options-container"></div>
+            </div>
+            <div class="bg-sky-50 border border-sky-200 rounded-2xl p-4">
+              <div class="fs-exp-title" style="margin-top:0;">💡 Official Full Solution</div>
+              <div class="fs-exp-text" id="fs-exp-text">Explanation</div>
+            </div>
+          </div>
+        </div>
+        <div class="fs-bottom-bar">
+          <button class="btn-prev-sol" onclick="prevFullSol()">← Prev</button>
+          <button class="btn-next" onclick="nextFullSol()">Next →</button>
+        </div>
+      </div>
+
     </div>
   </div>
 
@@ -1141,6 +1633,22 @@
     </div>
   </div>
 
-  <script src="sky-portal.js"></script>
+  <!-- DYNAMIC CACHE-BUSTING SCRIPT LOADER (ZERO STALE BROWSER CACHE) -->
+  <script>
+    (function loadSkyEngineScripts() {
+      const bust = "v=" + Date.now();
+      const load = (src, cb) => {
+        const s = document.createElement("script");
+        s.src = src + "?" + bust;
+        if (cb) s.onload = cb;
+        document.body.appendChild(s);
+      };
+      load("sky-player.js", () => {
+        load("sky-tcs.js", () => {
+          load("sky-portal.js");
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
