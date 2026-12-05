@@ -16,6 +16,7 @@
     .inp:focus { border-color: #3b82f6; }
     .btn { background: #2563eb; color: #fff; border: 0; border-radius: 11px; padding: 10px 16px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
     .btn:hover { filter: brightness(1.08); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-green { background: #10b981; }
     .btn-red { background: #ef4444; }
     .btn-amber { background: #f59e0b; color: #0f172a; }
@@ -39,7 +40,6 @@
 </head>
 <body class="min-h-screen">
 
-  <!-- TOAST STACK -->
   <div id="toastStack" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
 
   <!-- ADMIN LOCK SCREEN -->
@@ -48,7 +48,7 @@
       <div class="text-center">
         <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-2xl flex items-center justify-center mx-auto shadow-lg">🛡️</div>
         <h1 class="text-xl font-black mt-3">RWA SKY MASTER ADMIN</h1>
-        <p class="text-xs text-slate-400 mt-1">App-Style Cards, Visual Catalog Picker, Full User Slides & Social Editor</p>
+        <p class="text-xs text-slate-400 mt-1">Auto-Merged Batches, Real Banners, User Tokens & Full Profile Slides</p>
       </div>
       <div class="space-y-2.5">
         <div>
@@ -71,7 +71,6 @@
 
   <!-- MAIN ADMIN WORKSPACE -->
   <div id="adminWorkspace" class="hidden min-h-screen flex flex-col">
-    <!-- TOP HEADER -->
     <header class="sticky top-0 z-40 bg-[#131c31]/95 backdrop-blur border-b border-slate-800 px-4 py-3">
       <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex items-center gap-2.5">
@@ -88,7 +87,6 @@
         </div>
       </div>
 
-      <!-- NAVIGATION TABS -->
       <div class="max-w-6xl mx-auto flex gap-2 overflow-x-auto pt-3 pb-0.5">
         <button onclick="showTab('dashboard')" data-tab="dashboard" class="nav-pill active">📊 Dashboard</button>
         <button onclick="showTab('purchase')" data-tab="purchase" class="nav-pill">💳 UTR, UPI & Codes</button>
@@ -126,7 +124,7 @@
           <button onclick="showTab('purchase')" class="btn btn-green">✅ Approve UTRs</button>
           <button onclick="showTab('access')" class="btn btn-purple">🎓 Manage Courses/Tests</button>
           <button onclick="showTab('users')" class="btn">👥 User Profiles</button>
-          <button onclick="showTab('social')" class="btn btn-amber">🌐 Edit Social Links</button>
+          <button onclick="syncAllUsersCourses(this)" class="btn btn-amber">⚡ Merge All Users' Batches</button>
         </div>
       </section>
 
@@ -136,7 +134,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="font-black text-base text-emerald-400">✅ UTR Payment Approvals (Auto-Unlock + Auto-Notify)</h2>
-              <p class="text-xs text-slate-400">Approve karte hi course/test unlock aur student ko notification chala jayega. Reject par coins auto-refund honge.</p>
+              <p class="text-xs text-slate-400">Approve karte hi course/test unlock aur student ko notification chala jayega.</p>
             </div>
             <div class="flex gap-1.5">
               <select id="utrStatusFilter" onchange="loadUtrList()" class="inp w-auto py-1.5 text-xs">
@@ -209,21 +207,21 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 3: APP-STYLE PAID / FREE / DEMO CARDS + VISUAL COMBOS ==================== -->
+      <!-- ==================== TAB 3: APP-STYLE PAID / FREE / DEMO CARDS + AUTO-MERGED COURSES ==================== -->
       <section id="tab_access" class="tab-sec space-y-5">
         <div class="card space-y-4 border-indigo-500/40">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="font-black text-base text-indigo-400">🎓 Courses & Test Series — App-Style Access Control</h2>
-              <p class="text-xs text-slate-400">Koi ID type karne ki zaroorat nahi — seedha list se card choose karein aur Paid, Free, N-Demo ya Flash Sale set karein.</p>
+              <p class="text-xs text-slate-400">Sabhi users ke live server courses auto-merge hokar real banner aur title ke saath yahin aate hain.</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="refreshCatalogAndAccess()" class="btn btn-slate text-xs py-2">🔄 Reload Catalog</button>
-              <button onclick="openAccessModalCustom()" class="btn btn-purple text-xs py-2">➕ Manual ID Rule</button>
+              <button onclick="syncAllUsersCourses(this)" class="btn btn-green text-xs py-2">⚡ Sync All Users' Batches</button>
+              <button onclick="refreshCatalogAndAccess()" class="btn btn-slate text-xs py-2">🔄 Reload</button>
+              <button onclick="openAccessModalCustom()" class="btn btn-purple text-xs py-2">➕ Manual ID</button>
             </div>
           </div>
 
-          <!-- Sub-Tabs & Filters -->
           <div class="flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex gap-2">
               <button onclick="setAccessTab('course')" id="accTabCourse" class="sub-pill active">💻 Courses (<span id="accCntCourse">0</span>)</button>
@@ -240,11 +238,10 @@
             </div>
           </div>
 
-          <!-- APP-STYLE CARDS GRID -->
           <div id="accessCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
         </div>
 
-        <!-- Visual Combo Offers Builder (No Manual ID Typing!) -->
+        <!-- Visual Combo Offers Builder -->
         <div class="card space-y-3 border-amber-500/30">
           <h3 class="font-black text-base text-amber-400">🔥 Combo Offers Builder (Courses + Test Series Choose Karein)</h3>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -272,13 +269,13 @@
         </div>
       </section>
 
-      <!-- ==================== TAB 4: APP-STYLE USER CARDS + FULL MULTI-SLIDE PROFILE VIEW ==================== -->
+      <!-- ==================== TAB 4: USERS & FULL PROFILE CARDS ==================== -->
       <section id="tab_users" class="tab-sec space-y-4">
         <div class="card space-y-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="font-black text-base text-blue-400">👥 Registered Students — Full Profile Cards</h2>
-              <p class="text-xs text-slate-400">Kisi bhi user card par click karein — uski poori profile, purchased courses, UTR payments, coins aur study progress alag-alag slides mein khulegi.</p>
+              <p class="text-xs text-slate-400">Card par click karein — User ka JWT Token, RWA Server Batches, Portal Unlocked Batches, UTR aur Progress sab alag slides mein khulega.</p>
             </div>
             <span id="usersCountPill" class="px-3 py-1 rounded-full bg-blue-950 border border-blue-700 text-blue-300 text-xs font-black">0 Users</span>
           </div>
@@ -286,19 +283,18 @@
             <input id="userSearchQ" type="text" placeholder="🔍 Search by Name, User ID or Phone..." onkeydown="if(event.key==='Enter') loadUsersList()" class="inp flex-1 min-w-[200px]">
             <select id="userStatusFilter" onchange="renderUsersCardsGrid()" class="inp w-auto text-xs">
               <option value="all">All Users</option>
-              <option value="paid">🎓 With Unlocked Courses</option>
+              <option value="server">🌐 With Server Batches</option>
+              <option value="paid">🎓 With Portal Unlocked</option>
+              <option value="token">🔑 With Active Token</option>
               <option value="banned">🔴 Banned Only</option>
-              <option value="active">🟢 Active Only</option>
             </select>
             <button onclick="loadUsersList()" class="btn">Search</button>
           </div>
-
-          <!-- USER CARDS GRID -->
           <div id="usersListBox" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
         </div>
       </section>
 
-      <!-- ==================== TAB 5: TARGETED DEEP-LINK NOTIFICATIONS & BANNERS ==================== -->
+      <!-- ==================== TAB 5: NOTIFICATIONS & BANNERS ==================== -->
       <section id="tab_notify" class="tab-sec space-y-5">
         <div class="card space-y-3 border-amber-500/40">
           <h2 class="font-black text-base text-amber-400">🔔 Send Targeted / Personal / Course-Filtered Notification</h2>
@@ -319,7 +315,7 @@
                 <option value="none">No Link</option>
                 <option value="course">💻 Open Specific Course</option>
                 <option value="test_series">📋 Open Test Series</option>
-                <option value="tab">📱 Open App Screen (courses/tests/refer/pdf_notes)</option>
+                <option value="tab">📱 Open App Screen</option>
                 <option value="url">🌐 External URL</option>
               </select>
             </div>
@@ -328,9 +324,7 @@
           <select id="ntfTargetCoursePick" class="inp hidden"></select>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <input id="ntfTitle" type="text" placeholder="Notification Title" class="inp">
-            <div id="ntfActIdWrap">
-              <input id="ntfActId" type="text" placeholder="Deep-Link Target ID / URL" class="inp">
-            </div>
+            <div id="ntfActIdWrap"><input id="ntfActId" type="text" placeholder="Deep-Link Target ID / URL" class="inp"></div>
           </div>
           <textarea id="ntfMsg" rows="3" placeholder="Notification message..." class="inp"></textarea>
           <input id="ntfImg" type="text" placeholder="Banner Image URL (Optional)" class="inp">
@@ -351,32 +345,21 @@
               <option value="url">Open URL</option>
               <option value="tab">Open Tab</option>
             </select>
-            <div id="bnrActValWrap">
-              <input id="bnrActVal" type="text" placeholder="Target ID or Link" class="inp">
-            </div>
+            <div id="bnrActValWrap"><input id="bnrActVal" type="text" placeholder="Target ID or Link" class="inp"></div>
           </div>
           <button onclick="addSkyBanner()" class="btn w-full">➕ Add Banner (Sets as #1 Slide)</button>
           <div id="bannersListBox" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1"></div>
         </div>
       </section>
 
-      <!-- ==================== TAB 6: 2-WAY HELP SUPPORT, REQUESTS & REVIEWS ==================== -->
+      <!-- ==================== TAB 6: SUPPORT, REQUESTS & REVIEWS ==================== -->
       <section id="tab_desk" class="tab-sec space-y-5">
-        <div class="card space-y-3">
-          <h2 class="font-black text-base text-rose-400">🆘 Help & Support Tickets (2-Way Reply)</h2>
-          <div id="adminSupportList" class="space-y-2.5"></div>
-        </div>
-        <div class="card space-y-3">
-          <h2 class="font-black text-base text-indigo-400">📩 Course / Test Series Requests ("Required" Desk)</h2>
-          <div id="adminRequestsList" class="space-y-2.5"></div>
-        </div>
-        <div class="card space-y-3">
-          <h2 class="font-black text-base text-amber-400">⭐ Student Reviews & App Suggestions</h2>
-          <div id="adminReviewsList" class="space-y-2.5"></div>
-        </div>
+        <div class="card space-y-3"><h2 class="font-black text-base text-rose-400">🆘 Help & Support Tickets (2-Way Reply)</h2><div id="adminSupportList" class="space-y-2.5"></div></div>
+        <div class="card space-y-3"><h2 class="font-black text-base text-indigo-400">📩 Course / Test Series Requests ("Required" Desk)</h2><div id="adminRequestsList" class="space-y-2.5"></div></div>
+        <div class="card space-y-3"><h2 class="font-black text-base text-amber-400">⭐ Student Reviews & App Suggestions</h2><div id="adminReviewsList" class="space-y-2.5"></div></div>
       </section>
 
-      <!-- ==================== TAB 7: STUDY HUB (PDF CLASS NOTES & FLASHCARDS) ==================== -->
+      <!-- ==================== TAB 7: STUDY HUB ==================== -->
       <section id="tab_hub" class="tab-sec space-y-4">
         <div class="card space-y-3">
           <h2 class="font-black text-base text-sky-400">📄 Add PDF Class Notes & Revision Flashcards</h2>
@@ -391,15 +374,13 @@
           <input id="hubSub" type="text" placeholder="Short Subtitle" class="inp">
           <input id="hubUrl" type="text" placeholder="PDF / Google Drive Link (Optional)" class="inp">
           <textarea id="hubContent" rows="3" placeholder="Details / Flashcard Answer..." class="inp text-xs"></textarea>
-          <label class="flex items-center gap-2 text-xs font-bold text-emerald-400 cursor-pointer">
-            <input id="hubNotify" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>🔔 Auto-Notify Users</span>
-          </label>
+          <label class="flex items-center gap-2 text-xs font-bold text-emerald-400 cursor-pointer"><input id="hubNotify" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>🔔 Auto-Notify Users</span></label>
           <button onclick="saveHubItem()" class="btn btn-green w-full">➕ Publish Hub Item</button>
           <div id="hubListBox" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2"></div>
         </div>
       </section>
 
-      <!-- ==================== TAB 8: SOCIAL MEDIA / JOIN US FULL EDITOR & STARTUP POPUP ==================== -->
+      <!-- ==================== TAB 8: SOCIAL MEDIA / JOIN US FULL EDITOR & POPUP ==================== -->
       <section id="tab_social" class="tab-sec space-y-5">
         <div class="card space-y-3 border-emerald-500/40">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -412,28 +393,26 @@
             </label>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div><label class="text-[11px] font-bold text-slate-400">Popup Heading</label><input id="bpTitleInp" type="text" placeholder="Popup Title" class="inp mt-1"></div>
-            <div><label class="text-[11px] font-bold text-slate-400">Continue Button Text</label><input id="bpContLbl" type="text" placeholder="Continue →" class="inp mt-1"></div>
-            <div><label class="text-[11px] font-bold text-emerald-400">WhatsApp Button Name</label><input id="bpWaLbl" type="text" placeholder="Join WhatsApp" class="inp mt-1"></div>
-            <div><label class="text-[11px] font-bold text-emerald-400">WhatsApp Channel / Group Link</label><input id="bpWaUrl" type="text" placeholder="https://whatsapp.com/channel/..." class="inp mt-1"></div>
-            <div><label class="text-[11px] font-bold text-sky-400">Telegram Button Name</label><input id="bpTgLbl" type="text" placeholder="Join Telegram" class="inp mt-1"></div>
-            <div><label class="text-[11px] font-bold text-sky-400">Telegram Channel / Group Link</label><input id="bpTgUrl" type="text" placeholder="https://t.me/..." class="inp mt-1"></div>
+            <div><label class="text-[11px] font-bold text-slate-400">Popup Heading</label><input id="bpTitleInp" type="text" class="inp mt-1"></div>
+            <div><label class="text-[11px] font-bold text-slate-400">Continue Button Text</label><input id="bpContLbl" type="text" class="inp mt-1"></div>
+            <div><label class="text-[11px] font-bold text-emerald-400">WhatsApp Button Name</label><input id="bpWaLbl" type="text" class="inp mt-1"></div>
+            <div><label class="text-[11px] font-bold text-emerald-400">WhatsApp Link</label><input id="bpWaUrl" type="text" class="inp mt-1"></div>
+            <div><label class="text-[11px] font-bold text-sky-400">Telegram Button Name</label><input id="bpTgLbl" type="text" class="inp mt-1"></div>
+            <div><label class="text-[11px] font-bold text-sky-400">Telegram Link</label><input id="bpTgUrl" type="text" class="inp mt-1"></div>
           </div>
-          <div><label class="text-[11px] font-bold text-slate-400">Popup Message</label><textarea id="bpMsgInp" rows="2" placeholder="Popup Message..." class="inp mt-1"></textarea></div>
+          <div><label class="text-[11px] font-bold text-slate-400">Popup Message</label><textarea id="bpMsgInp" rows="2" class="inp mt-1"></textarea></div>
           <button onclick="savePopupConfig()" class="btn btn-green w-full">💾 Save Startup Backup Popup</button>
         </div>
 
-        <!-- FULL SOCIAL MEDIA & JOIN US BUILDER (ADD / EDIT / TOGGLE / REORDER / DELETE) -->
         <div class="card space-y-4 border-sky-500/40">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="font-black text-base text-sky-400">🌐 Social Media & "Join Us" Full Editor (Add / Edit / ON-OFF / Order / Delete)</h2>
-              <p class="text-xs text-slate-400">Kisi bhi social button par <b>✏️ Edit</b> click karke uska naam, subtitle, link, icon aur color update kar sakte hain.</p>
+              <p class="text-xs text-slate-400">Har button par <b>✏️ Edit</b> click karke uska naam, subtitle, link, icon aur color update karein.</p>
             </div>
             <span id="jlEditBadge" class="hidden px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400 text-amber-300 text-xs font-black">✏️ Editing Mode</span>
           </div>
 
-          <!-- Quick Social Presets -->
           <div class="flex flex-wrap gap-1.5">
             <button type="button" onclick="applySocialPreset('Telegram Channel','Daily PDFs & Backup Alerts','✈️','#0284c7','https://t.me/')" class="sub-pill text-[11px]">✈️ Telegram</button>
             <button type="button" onclick="applySocialPreset('WhatsApp Channel','Instant Class & Updates','💬','#16a34a','https://whatsapp.com/channel/')" class="sub-pill text-[11px]">💬 WhatsApp</button>
@@ -456,16 +435,14 @@
             </div>
           </div>
 
-          <!-- APP-STYLE SOCIAL CARDS LIST -->
           <div id="joinLinksBox" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2"></div>
         </div>
       </section>
 
-      <!-- ==================== TAB 9: MULTI-MONGODB VAULTS, REFER COINS, MAINTENANCE & OS ==================== -->
+      <!-- ==================== TAB 9: SYSTEM & MONGODB ==================== -->
       <section id="tab_system" class="tab-sec space-y-5">
         <div class="card space-y-3 border-emerald-500/40">
           <h2 class="font-black text-base text-emerald-400">🍃 Multi-MongoDB Vault Pool (Course Vault + Test Backup DBs)</h2>
-          <p class="text-xs text-slate-400">Apne Course Vault aur `rwa_content_vault_db` MongoDB URLs yahan add karein — portal sabhi courses aur backup tests auto-fetch kar lega.</p>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input id="mdbLabel" type="text" placeholder="Label (e.g. Course Vault DB 1)" class="inp">
             <input id="mdbUrl" type="text" placeholder="mongodb+srv://user:pass@cluster..." class="inp sm:col-span-2">
@@ -493,7 +470,7 @@
               <label class="flex items-center gap-1.5"><input id="secWm" type="checkbox" class="w-4 h-4"><span>Player Watermark</span></label>
               <label class="flex items-center gap-1.5"><input id="secGuest" type="checkbox" class="w-4 h-4"><span>Guest Preview</span></label>
             </div>
-            <input id="brApkUrl" type="text" placeholder="APK Download URL (For Website Install Strip)" class="inp">
+            <input id="brApkUrl" type="text" placeholder="APK Download URL" class="inp">
             <div class="grid grid-cols-2 gap-2">
               <input id="brCdName" type="text" placeholder="Countdown Exam Name" class="inp">
               <input id="brCdDate" type="date" class="inp">
@@ -502,7 +479,7 @@
 
           <div class="card space-y-2.5">
             <h3 class="font-black text-sm text-rose-400">🚧 Maintenance Mode (Global & Per-User)</h3>
-            <label class="flex items-center gap-2 text-xs font-bold text-rose-300"><input id="mGlobal" type="checkbox" class="w-4 h-4 accent-rose-500"><span>Global Maintenance Mode (Lock Entire App)</span></label>
+            <label class="flex items-center gap-2 text-xs font-bold text-rose-300"><input id="mGlobal" type="checkbox" class="w-4 h-4 accent-rose-500"><span>Global Maintenance Mode</span></label>
             <input id="mMsg" type="text" placeholder="Maintenance Message" class="inp">
             <input id="mEta" type="text" placeholder="ETA (e.g. Back at 8:00 PM)" class="inp">
             <input id="mUserIds" type="text" placeholder="Per-User Maintenance IDs/Phones (comma separated)" class="inp">
@@ -520,7 +497,7 @@
             </div>
 
             <h3 class="font-black text-sm text-emerald-400 pt-2">🤖 Instant Admin Telegram Alerts</h3>
-            <label class="flex items-center gap-2 text-xs font-bold"><input id="tgEn" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>Send Login / UTR / Support / Request Alerts on Telegram</span></label>
+            <label class="flex items-center gap-2 text-xs font-bold"><input id="tgEn" type="checkbox" class="w-4 h-4 accent-emerald-500"><span>Send Alerts on Telegram</span></label>
             <div class="grid grid-cols-2 gap-2">
               <input id="tgBot" type="text" placeholder="Telegram Bot Token" class="inp">
               <input id="tgChat" type="text" placeholder="Admin Chat / Channel ID" class="inp">
@@ -529,7 +506,7 @@
         </div>
 
         <div class="card space-y-3">
-          <h3 class="font-black text-sm text-blue-400">🎛️ A-to-Z Feature Visibility Switches (ON / OFF on Portal)</h3>
+          <h3 class="font-black text-sm text-blue-400">🎛️ A-to-Z Feature Visibility Switches</h3>
           <div id="featureTogglesGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold"></div>
           <button onclick="saveFullSystemConfig()" class="btn btn-green w-full py-3 text-sm">💾 Save Complete System Configuration</button>
         </div>
@@ -542,7 +519,7 @@
     <div class="card max-w-lg w-full space-y-3.5 max-h-[92vh] overflow-y-auto border-indigo-500/50">
       <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
         <div class="flex items-center gap-2.5 min-w-0">
-          <img id="amThumb" src="" class="w-12 h-9 rounded-lg object-cover bg-slate-800 shrink-0 hidden">
+          <img id="amThumb" src="" referrerpolicy="no-referrer" class="w-12 h-9 rounded-lg object-cover bg-slate-800 shrink-0 hidden">
           <div class="min-w-0">
             <div id="amHeading" class="font-black text-sm text-indigo-300 truncate">Configure Course / Series</div>
             <div id="amSubMeta" class="text-[11px] text-slate-400 font-bold"></div>
@@ -618,7 +595,6 @@
   <!-- ==================== MODAL 2: FULL MULTI-SLIDE USER PROFILE DRAWER ==================== -->
   <div id="userProfileModal" class="modal-backdrop">
     <div class="card max-w-3xl w-full p-0 overflow-hidden max-h-[92vh] flex flex-col border-blue-500/50">
-      <!-- Top User Banner -->
       <div class="bg-gradient-to-r from-blue-700 to-indigo-700 p-4 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <div id="upAvatar" class="w-12 h-12 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center font-black text-xl shrink-0">S</div>
@@ -633,28 +609,49 @@
         <button onclick="closeUserProfileModal()" class="btn bg-white/15 hover:bg-white/25 py-1.5 px-3 text-xs shrink-0">✕ Close</button>
       </div>
 
-      <!-- MULTI-SLIDE TABS -->
+      <!-- 4 SLIDES NAV -->
       <div class="flex gap-2 overflow-x-auto px-4 py-2.5 bg-[#0f172a] border-b border-slate-800">
-        <button onclick="switchUserSlide('info')" data-uslide="info" class="sub-pill active">👤 Profile & Controls</button>
-        <button onclick="switchUserSlide('courses')" data-uslide="courses" class="sub-pill">🎓 Purchased & Unlock (<span id="upEnrCnt">0</span>)</button>
+        <button onclick="switchUserSlide('info')" data-uslide="info" class="sub-pill active">👤 Profile & Token</button>
+        <button onclick="switchUserSlide('courses')" data-uslide="courses" class="sub-pill">🎓 Batches (<span id="upSrvCntTab">0</span> Srv • <span id="upEnrCnt">0</span> Unl)</button>
         <button onclick="switchUserSlide('payments')" data-uslide="payments" class="sub-pill">💳 UTR & Coins (<span id="upPayCnt">0</span>)</button>
         <button onclick="switchUserSlide('progress')" data-uslide="progress" class="sub-pill">📊 Study Progress</button>
       </div>
 
-      <!-- SLIDE BODY -->
       <div id="upBodyScroll" class="p-4 overflow-y-auto flex-1 space-y-4">
-        <div id="upLoading" class="text-center py-10 text-xs font-bold text-slate-400 hidden">🔄 Full user profile load ho rahi hai...</div>
+        <div id="upLoading" class="text-center py-10 text-xs font-bold text-slate-400 hidden">🔄 Full user profile, token aur live server batches load ho rahe hain...</div>
 
-        <!-- SLIDE 1: FULL PROFILE + EDIT + BAN + COINS + DEVICES -->
+        <!-- SLIDE 1: FULL PROFILE + JWT TOKEN + BAN + COINS + DEVICES -->
         <div id="uslide_info" class="slide-pane active space-y-4">
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">SERVER BATCHES</div><div id="upStatSrv" class="text-xl font-black text-indigo-400 mt-0.5">0</div></div>
+            <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">PORTAL UNLOCKED</div><div id="upStatUnl" class="text-xl font-black text-sky-400 mt-0.5">0</div></div>
             <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">COINS WALLET</div><div id="upStatCoins" class="text-xl font-black text-amber-400 mt-0.5">0</div></div>
             <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">TOTAL PAID</div><div id="upStatPaid" class="text-xl font-black text-emerald-400 mt-0.5">₹0</div></div>
-            <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">UNLOCKED</div><div id="upStatUnl" class="text-xl font-black text-sky-400 mt-0.5">0</div></div>
-            <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">REFERRALS</div><div id="upStatRef" class="text-xl font-black text-purple-400 mt-0.5">0</div></div>
           </div>
 
-          <!-- Edit Profile Details -->
+          <!-- USER JWT TOKEN VIEWER & EDITOR -->
+          <div class="list-row space-y-2.5 border-sky-500/40">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-black text-xs text-sky-400">🔑 User RWA JWT Token</span>
+                <span id="upTokBadge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-700 text-slate-300">NO TOKEN</span>
+              </div>
+              <span id="upTokExp" class="text-[10px] text-slate-400 font-bold"></span>
+            </div>
+
+            <div class="flex gap-1.5 items-center">
+              <input id="upTokDisplay" type="password" readonly placeholder="No token saved for this student yet..." class="inp font-mono text-[11px] py-2 flex-1">
+              <button onclick="toggleUserTokenEye()" id="upTokEyeBtn" class="btn btn-slate py-2 px-2.5 text-xs">👁️</button>
+              <button onclick="copyActiveUserToken()" class="btn py-2 px-3 text-xs">📋 Copy</button>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-1">
+              <input id="upNewTokInp" type="text" placeholder="Paste naya JWT token to save/update for this user..." class="inp text-xs py-1.5 flex-1 min-w-[200px]">
+              <button onclick="saveActiveUserToken()" class="btn btn-green py-1.5 text-xs shrink-0">💾 Save Token & Sync Batches</button>
+            </div>
+          </div>
+
+          <!-- EDIT PROFILE DETAILS -->
           <div class="list-row space-y-2.5">
             <div class="flex justify-between items-center">
               <div class="font-black text-xs text-sky-400">✏️ Student Profile Details (Edit & Save)</div>
@@ -676,7 +673,6 @@
             <button onclick="saveUserProfileFromDrawer()" class="btn btn-green w-full py-2">💾 Update Student Profile</button>
           </div>
 
-          <!-- Coins +/- & Moderation -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="list-row space-y-2">
               <div class="font-black text-xs text-amber-400">🪙 Adjust Student Coins</div>
@@ -699,17 +695,29 @@
             </div>
           </div>
 
-          <!-- Active Devices -->
           <div class="list-row space-y-2">
             <div class="font-black text-xs text-slate-300">📱 Logged-In Devices & Activity</div>
             <div id="upDevicesList" class="space-y-1.5 text-xs text-slate-300"></div>
           </div>
         </div>
 
-        <!-- SLIDE 2: PURCHASED / UNLOCKED COURSES + DIRECT VISUAL UNLOCKER -->
+        <!-- SLIDE 2: 2 CLEAR SECTIONS — LIVE RWA SERVER BATCHES + PORTAL PURCHASED/UNLOCKED -->
         <div id="uslide_courses" class="slide-pane space-y-4">
+          <!-- SECTION A: SERVER SE KON-KON SE BATCH LE RAKHE HAIN -->
+          <div class="list-row space-y-3 border-indigo-500/40">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-black text-xs text-indigo-400">🌐 RWA Server Live Batches (Is User Ke Official Account Mein)</div>
+                <div class="text-[10px] text-slate-400">Yeh sabhi batches automatically main catalog mein bhi merge ho jate hain.</div>
+              </div>
+              <button onclick="refreshActiveUserServerBatches(this)" class="btn btn-slate py-1.5 px-3 text-[11px]">🔄 Live Server Check</button>
+            </div>
+            <div id="upServerCoursesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+
+          <!-- SECTION B: 1-CLICK PORTAL UNLOCKER -->
           <div class="list-row space-y-2.5 border-purple-500/40">
-            <div class="font-black text-xs text-purple-400">🔓 1-Click Unlock Course / Test Series (Choose from List)</div>
+            <div class="font-black text-xs text-purple-400">🔓 1-Click Unlock Course / Test Series on Portal (Choose from List)</div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <select id="upUnlType" onchange="populateUserUnlockPicker()" class="inp py-2 text-xs">
                 <option value="course">💻 Course / Batch</option>
@@ -724,22 +732,17 @@
             </div>
           </div>
 
+          <!-- SECTION C: PORTAL PURCHASED / ADMIN UNLOCKED -->
           <div>
-            <div class="font-black text-xs text-emerald-400 mb-2">✅ Purchased & Active Courses / Test Series</div>
+            <div class="font-black text-xs text-emerald-400 mb-2">✅ Portal Purchased & Admin Unlocked Courses / Test Series</div>
             <div id="upEnrollmentsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
           </div>
         </div>
 
         <!-- SLIDE 3: UTR PAYMENTS & COIN LEDGER -->
         <div id="uslide_payments" class="slide-pane space-y-4">
-          <div>
-            <div class="font-black text-xs text-sky-400 mb-2">💳 Submitted UTR Payments History</div>
-            <div id="upPaymentsList" class="space-y-2"></div>
-          </div>
-          <div>
-            <div class="font-black text-xs text-amber-400 mb-2">🪙 Coin Wallet Transactions</div>
-            <div id="upCoinTxnsList" class="space-y-1.5"></div>
-          </div>
+          <div><div class="font-black text-xs text-sky-400 mb-2">💳 Submitted UTR Payments History</div><div id="upPaymentsList" class="space-y-2"></div></div>
+          <div><div class="font-black text-xs text-amber-400 mb-2">🪙 Coin Wallet Transactions</div><div id="upCoinTxnsList" class="space-y-1.5"></div></div>
         </div>
 
         <!-- SLIDE 4: STUDY PROGRESS & SUPPORT TICKETS -->
@@ -749,14 +752,8 @@
             <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">WATCH TIME</div><div id="upPrMins" class="text-xl font-black text-emerald-400 mt-0.5">0m</div></div>
             <div class="list-row text-center"><div class="text-[10px] text-slate-400 font-bold">TESTS ATTEMPTED</div><div id="upPrTests" class="text-xl font-black text-purple-400 mt-0.5">0</div></div>
           </div>
-          <div>
-            <div class="font-black text-xs text-indigo-400 mb-2">📝 Recent Mock Test Scorecards</div>
-            <div id="upAttemptsList" class="space-y-2"></div>
-          </div>
-          <div>
-            <div class="font-black text-xs text-rose-400 mb-2">🆘 Student Support Tickets</div>
-            <div id="upTicketsList" class="space-y-2"></div>
-          </div>
+          <div><div class="font-black text-xs text-indigo-400 mb-2">📝 Recent Mock Test Scorecards</div><div id="upAttemptsList" class="space-y-2"></div></div>
+          <div><div class="font-black text-xs text-rose-400 mb-2">🆘 Student Support Tickets</div><div id="upTicketsList" class="space-y-2"></div></div>
         </div>
       </div>
     </div>
@@ -782,7 +779,20 @@
     };
 
     const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-    const FALLBACK_THUMB = "https://placehold.co/640x360/1e293b/38bdf8?text=RWA+Sky";
+    const FALLBACK_THUMB = "https://placehold.co/640x360/1e293b/38bdf8?text=RWA+Course";
+    const isGenericTitle = t => !t || /^(?:item|batch|course|series)\s*#?\s*\d+$/i.test(String(t).trim());
+
+    function normalizeBannerUrl(raw) {
+      let s = String(raw || "").replace(/\\\//g, "/").trim();
+      if (!s) return "";
+      if (/^[A-Za-z0-9_-]{25,45}$/.test(s)) return `https://drive.google.com/thumbnail?id=${s}&sz=w800`;
+      const m = s.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i)
+        || s.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?.*?id=([^&]+)/i)
+        || s.match(/drive\.usercontent\.google\.com\/download\?.*?id=([^&]+)/i);
+      if (m) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w800`;
+      if (s.startsWith("//")) return "https:" + s;
+      return s;
+    }
 
     function toast(msg, type = "info") {
       const cols = { success: "bg-emerald-600", error: "bg-rose-600", warning: "bg-amber-600", info: "bg-blue-600" };
@@ -804,7 +814,6 @@
       return { ok: r.ok && data.ok !== false, status: r.status, data };
     }
 
-    // ---- CATALOG AUTO-LOADER (COURSES + TEST SERIES + COMBOS + RULES) ----
     async function loadCatalog(force = false) {
       if (!force && (ADM.courses.length || ADM.series.length)) return;
       document.getElementById("hdrCatalogBadge").textContent = "Loading catalog...";
@@ -814,26 +823,43 @@
         api(`/api/v1/admin/sky/${ADM.slug}/access-rules`),
         api(`/api/v1/admin/sky/${ADM.slug}/combos`)
       ]);
-      if (cRes.ok && Array.isArray(cRes.data.courses)) ADM.courses = cRes.data.courses;
-      if (tRes.ok && Array.isArray(tRes.data.test_series)) ADM.series = tRes.data.test_series;
+      if (cRes.ok && Array.isArray(cRes.data.courses)) {
+        ADM.courses = cRes.data.courses.map(c => ({ ...c, exam_logo: normalizeBannerUrl(c.exam_logo) }));
+      }
+      if (tRes.ok && Array.isArray(tRes.data.test_series)) {
+        ADM.series = tRes.data.test_series.map(s => ({ ...s, banner: normalizeBannerUrl(s.banner) }));
+      }
       if (rRes.ok && Array.isArray(rRes.data.rules)) ADM.rules = rRes.data.rules;
       if (cbRes.ok && Array.isArray(cbRes.data.combos)) ADM.combos = cbRes.data.combos;
       document.getElementById("hdrCatalogBadge").textContent = `${ADM.courses.length} Courses • ${ADM.series.length} Series`;
       populateAllCatalogPickers();
     }
 
+    async function syncAllUsersCourses(btnEl) {
+      if (btnEl) { btnEl.disabled = true; btnEl.dataset.orig = btnEl.textContent; btnEl.textContent = "⏳ Merging Users' Batches..."; }
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/sync-merged-courses`, "POST", {});
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = btnEl.dataset.orig || "⚡ Sync All Users' Batches"; }
+      if (res.ok) {
+        toast(`✅ ${res.data.tokens_checked || 0} tokens se ${res.data.total_merged_courses || 0} batches merge ho gaye!`, "success");
+        await loadCatalog(true);
+        if (ADM.tab === "access") { renderAccessCardsGrid(); renderComboCheckLists(); }
+        if (ADM.tab === "users") loadUsersList();
+      } else {
+        toast(res.data.message || "Sync fail hua — bp_rwa_sky.py deploy check karein.", "error");
+      }
+    }
+
     function findCatalogItem(type, id) {
       const sid = String(id || "");
       if (type === "test_series") {
         const s = ADM.series.find(x => String(x.series_id) === sid);
-        return s ? { id: sid, title: s.title, thumb: s.banner, cat: s.category } : null;
+        return s ? { id: sid, title: s.title, thumb: normalizeBannerUrl(s.banner), cat: s.category } : null;
       }
       const c = ADM.courses.find(x => String(x.course_id) === sid);
-      return c ? { id: sid, title: c.course_name, thumb: c.exam_logo, cat: c.category } : null;
+      return c ? { id: sid, title: c.course_name, thumb: normalizeBannerUrl(c.exam_logo), cat: c.category } : null;
     }
 
     function populateAllCatalogPickers() {
-      // Coupon Target Picker
       const cpSel = document.getElementById("cpTargetSelect");
       if (cpSel) {
         cpSel.innerHTML = `<option value="ALL">🌍 ALL Courses & Test Series</option>` +
@@ -843,9 +869,7 @@
           ADM.series.map(s => `<option value="${esc(s.series_id)}">${esc(s.title)} (ID: ${esc(s.series_id)})</option>`).join("") +
           `</optgroup>`;
       }
-      // Activation Code Picker
       populateAcItemPicker();
-      // Notify Course Filter Picker
       const ntc = document.getElementById("ntfTargetCoursePick");
       if (ntc) {
         ntc.innerHTML = `<option value="">-- Choose Course --</option>` +
@@ -933,10 +957,10 @@
       const amt = Number(document.getElementById("deductAmtInp").value || 0);
       if (amt <= 0) return toast("Valid amount dalein.", "warning");
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/revenue`, "POST", { deduct_amount: amt });
-      if (res.ok) { document.getElementById("deductAmtInp").value = ""; toast(`₹${amt} revenue se minus ho gaya.`, "success"); loadDashboard(); }
+      if (res.ok) { document.getElementById("deductAmtInp").value = ""; toast(`₹${amt} minus ho gaya.`, "success"); loadDashboard(); }
     }
 
-    // ==================== TAB 2: UTR, DUAL UPI, COUPONS & CODES ====================
+    // ==================== TAB 2: UTR, UPI, COUPONS & CODES ====================
     async function loadUtrList() {
       const st = document.getElementById("utrStatusFilter").value;
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/utr?status=${encodeURIComponent(st)}`);
@@ -967,8 +991,7 @@
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/utr`, "POST", { utr, action });
       if (res.ok) {
         toast(`UTR ${action}d!`, "success");
-        loadUtrList();
-        loadDashboard();
+        loadUtrList(); loadDashboard();
         if (ADM.activeUserId) loadUserFullDetail(ADM.activeUserId);
       }
     }
@@ -1042,7 +1065,7 @@
       const item_id = document.getElementById("acItemSelect").value;
       const examName = document.getElementById("acExamName").value.trim() || item_id;
       const finalPricePaid = Number(document.getElementById("acPaidAmt").value || 0);
-      if (!code || !item_id) return toast("Generate code & choose Course/Series from dropdown.", "warning");
+      if (!code || !item_id) return toast("Generate code & choose Course/Series.", "warning");
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/codes`, "POST", { code, item_type: document.getElementById("acItemType").value, item_id, examName, finalPricePaid });
       if (res.ok) { document.getElementById("acCodeVal").value = ""; toast("✅ Activation Code Saved!", "success"); loadCodes(); }
     }
@@ -1051,9 +1074,7 @@
     // ==================== TAB 3: APP-STYLE PAID / FREE / DEMO CARDS ====================
     async function refreshCatalogAndAccess() {
       await loadCatalog(true);
-      renderAccessCardsGrid();
-      renderCombosGrid();
-      renderComboCheckLists();
+      renderAccessCardsGrid(); renderCombosGrid(); renderComboCheckLists();
       toast("Catalog refreshed!", "info");
     }
 
@@ -1073,12 +1094,13 @@
         ADM.courses.forEach(c => {
           const id = String(c.course_id);
           const rule = rulesById[id] || null;
+          const realTitle = !isGenericTitle(c.course_name) ? c.course_name : ((rule && !isGenericTitle(rule.item_title)) ? rule.item_title : `Batch #${id}`);
           map.set(id, {
             item_type: "course", item_id: id,
-            title: (rule && rule.item_title) || c.course_name || `Batch #${id}`,
+            title: realTitle,
             category: c.category || "Batch",
-            thumb: c.exam_logo || "",
-            countLbl: `${c.total_videos || 0} Classes`,
+            thumb: normalizeBannerUrl(c.exam_logo || ""),
+            countLbl: c.total_videos ? `${c.total_videos} Classes` : (c.owner_count ? `${c.owner_count} Server Users` : "Live Batch"),
             access_mode: (rule && rule.access_mode) || c.access_mode || "free",
             demo_count: (rule && rule.demo_count) || c.demo_count || 5,
             price_inr: rule ? Number(rule.price_inr || 0) : Number(c.price_inr || 0),
@@ -1092,11 +1114,12 @@
         ADM.series.forEach(s => {
           const id = String(s.series_id);
           const rule = rulesById[id] || null;
+          const realTitle = !isGenericTitle(s.title) ? s.title : ((rule && !isGenericTitle(rule.item_title)) ? rule.item_title : `Series #${id}`);
           map.set(id, {
             item_type: "test_series", item_id: id,
-            title: (rule && rule.item_title) || s.title || `Series #${id}`,
+            title: realTitle,
             category: s.category || "Test Series",
-            thumb: s.banner || "",
+            thumb: normalizeBannerUrl(s.banner || ""),
             countLbl: `${s.total_tests || 0} Tests`,
             access_mode: (rule && rule.access_mode) || s.access_mode || "free",
             demo_count: (rule && rule.demo_count) || s.demo_count || 5,
@@ -1109,14 +1132,13 @@
         });
       }
 
-      // Include any saved manual rules whose ID isn't currently in live catalog
       Object.values(rulesById).forEach(r => {
         const id = String(r.item_id);
         if (!map.has(id)) {
           map.set(id, {
             item_type: type, item_id: id,
-            title: r.item_title || `Item #${id}`,
-            category: "Custom Rule", thumb: "", countLbl: `ID: ${id}`,
+            title: r.item_title || `Batch #${id}`,
+            category: "Custom Rule (Tap Sync Users' Batches)", thumb: "", countLbl: `ID: ${id}`,
             access_mode: r.access_mode || "free",
             demo_count: Number(r.demo_count || 5),
             price_inr: Number(r.price_inr || 0),
@@ -1127,7 +1149,6 @@
           });
         }
       });
-
       return Array.from(map.values());
     }
 
@@ -1149,7 +1170,7 @@
 
       const grid = document.getElementById("accessCardsGrid");
       if (!filtered.length) {
-        grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400 font-bold">Koi item match nahi hua — Search clear karein ya Reload Catalog dabayein.</div>`;
+        grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400 font-bold">Koi item match nahi hua — "⚡ Sync All Users' Batches" click karein ya search clear karein.</div>`;
         return;
       }
 
@@ -1162,8 +1183,8 @@
 
         return `
           <div class="app-card flex flex-col">
-            <div class="relative h-32 bg-slate-900 overflow-hidden">
-              <img src="${esc(it.thumb || FALLBACK_THUMB)}" onerror="this.src='${FALLBACK_THUMB}'" class="w-full h-full object-cover">
+            <div class="relative aspect-video bg-slate-900 overflow-hidden">
+              <img src="${esc(it.thumb || FALLBACK_THUMB)}" referrerpolicy="no-referrer" onerror="this.src='${FALLBACK_THUMB}'" class="w-full h-full object-cover">
               <div class="absolute top-2 left-2 flex flex-wrap gap-1">${badgeHtml}</div>
               ${it.flash_sale_label ? `<div class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-black">🔥 ${esc(it.flash_sale_label)}</div>` : ""}
               <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded-lg bg-slate-950/85 text-slate-200 text-[10px] font-bold">ID: ${esc(it.item_id)}</div>
@@ -1171,7 +1192,7 @@
             <div class="p-3 flex-1 flex flex-col justify-between gap-2.5">
               <div>
                 <div class="text-[10px] font-extrabold text-sky-400 uppercase tracking-wide truncate">${esc(it.category)} • ${esc(it.countLbl)}</div>
-                <div class="font-black text-sm text-white leading-snug mt-0.5 line-clamp-2">${esc(it.title)}</div>
+                <div class="font-black text-sm text-white leading-snug mt-0.5">${esc(it.title)}</div>
                 <div class="text-[11px] text-slate-400 font-semibold mt-1">Validity: <b class="text-slate-200">${it.validity_days === 0 ? "Lifetime" : `${it.validity_days} Days`}</b>${it.mrp_inr > it.price_inr ? ` • MRP <s class="text-slate-500">₹${it.mrp_inr}</s>` : ""}</div>
               </div>
               <button onclick="openAccessModal('${esc(it.item_type)}','${esc(it.item_id)}')" class="btn w-full py-2 text-xs">⚙️ Set Paid / Free / Demo</button>
@@ -1181,14 +1202,16 @@
     }
 
     function toggleDemoCountField() {
-      const m = document.getElementById("arMode").value;
-      document.getElementById("arDemoWrap").style.opacity = m === "demo" ? "1" : "0.4";
+      document.getElementById("arDemoWrap").style.opacity = document.getElementById("arMode").value === "demo" ? "1" : "0.4";
     }
 
-    function openAccessModal(type, id) {
+    function openAccessModal(type, id, fallbackTitle = "", fallbackThumb = "") {
       const list = getMergedCatalogForType(type);
-      const it = list.find(x => String(x.item_id) === String(id));
-      if (!it) return;
+      const it = list.find(x => String(x.item_id) === String(id)) || {
+        item_type: type, item_id: String(id), title: fallbackTitle || `Batch #${id}`,
+        thumb: normalizeBannerUrl(fallbackThumb), access_mode: "free", demo_count: 5,
+        price_inr: 499, mrp_inr: 0, validity_days: 365, flash_sale_label: "", has_rule: false
+      };
       document.getElementById("amManualRow").classList.add("hidden");
       document.getElementById("arType").value = type;
       document.getElementById("arId").value = it.item_id;
@@ -1232,9 +1255,7 @@
       document.getElementById("accessEditModal").classList.add("show");
     }
 
-    function closeAccessModal() {
-      document.getElementById("accessEditModal").classList.remove("show");
-    }
+    function closeAccessModal() { document.getElementById("accessEditModal").classList.remove("show"); }
 
     async function saveAccessRuleFromModal() {
       const item_id = document.getElementById("arId").value.trim();
@@ -1243,7 +1264,7 @@
       const fHrs = Number(document.getElementById("arFlashHrs").value || 0);
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/access-rules`, "POST", {
         item_type, item_id,
-        item_title: document.getElementById("arTitle").value.trim() || `Item #${item_id}`,
+        item_title: document.getElementById("arTitle").value.trim() || `Batch #${item_id}`,
         access_mode: document.getElementById("arMode").value,
         demo_count: Number(document.getElementById("arDemo").value || 5),
         price_inr: Number(document.getElementById("arPrice").value || 0),
@@ -1268,7 +1289,6 @@
       if (!item_id || !confirm("Is item ka Paid/Demo lock hata kar Free karein?")) return;
       let res = await api(`/api/v1/admin/sky/${ADM.slug}/access-rules/delete`, "POST", { item_type, item_id });
       if (!res.ok) {
-        // Fallback if backend route not yet deployed: save as free mode
         res = await api(`/api/v1/admin/sky/${ADM.slug}/access-rules`, "POST", {
           item_type, item_id, item_title: document.getElementById("arTitle").value.trim() || item_id,
           access_mode: "free", demo_count: 5, price_inr: 0, validity_days: 365, send_auto_notify: false
@@ -1291,9 +1311,8 @@
         if (box) {
           box.innerHTML = ADM.courses.filter(c => !term || c.course_name.toLowerCase().includes(term)).map(c => {
             const id = String(c.course_id);
-            const checked = ADM.cmbSelCourses.has(id);
             return `<label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer text-xs">
-              <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleComboItem('course','${esc(id)}',this.checked)" class="w-4 h-4 accent-sky-500">
+              <input type="checkbox" ${ADM.cmbSelCourses.has(id) ? "checked" : ""} onchange="toggleComboItem('course','${esc(id)}',this.checked)" class="w-4 h-4 accent-sky-500">
               <span class="truncate flex-1 font-semibold">${esc(c.course_name)}</span>
             </label>`;
           }).join("") || `<div class="text-[11px] text-slate-500">No courses loaded.</div>`;
@@ -1304,9 +1323,8 @@
         if (box) {
           box.innerHTML = ADM.series.filter(s => !term || s.title.toLowerCase().includes(term)).map(s => {
             const id = String(s.series_id);
-            const checked = ADM.cmbSelTests.has(id);
             return `<label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer text-xs">
-              <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleComboItem('test','${esc(id)}',this.checked)" class="w-4 h-4 accent-purple-500">
+              <input type="checkbox" ${ADM.cmbSelTests.has(id) ? "checked" : ""} onchange="toggleComboItem('test','${esc(id)}',this.checked)" class="w-4 h-4 accent-purple-500">
               <span class="truncate flex-1 font-semibold">${esc(s.title)}</span>
             </label>`;
           }).join("") || `<div class="text-[11px] text-slate-500">No test series loaded.</div>`;
@@ -1322,7 +1340,6 @@
       document.getElementById("cmbSelCoursesCnt").textContent = ADM.cmbSelCourses.size;
       document.getElementById("cmbSelTestsCnt").textContent = ADM.cmbSelTests.size;
     }
-
     function renderCombosGrid() {
       const box = document.getElementById("combosListBox");
       if (!box) return;
@@ -1336,16 +1353,13 @@
           <button onclick="delCombo('${esc(c.combo_id)}')" class="btn btn-red py-1.5 px-2.5 text-[11px] shrink-0">🗑</button>
         </div>`).join("") : `<div class="col-span-full text-xs text-slate-500">No combos created yet.</div>`;
     }
-
     async function saveCombo() {
       const title = document.getElementById("cmbTitle").value.trim();
       if (!title) return toast("Combo Title dalein.", "warning");
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/combos`, "POST", {
         title, subtitle: document.getElementById("cmbSub").value.trim(),
-        course_ids: Array.from(ADM.cmbSelCourses),
-        test_series_ids: Array.from(ADM.cmbSelTests),
-        price_inr: Number(document.getElementById("cmbPrice").value || 0),
-        mrp_inr: Number(document.getElementById("cmbMrp").value || 0)
+        course_ids: Array.from(ADM.cmbSelCourses), test_series_ids: Array.from(ADM.cmbSelTests),
+        price_inr: Number(document.getElementById("cmbPrice").value || 0), mrp_inr: Number(document.getElementById("cmbMrp").value || 0)
       });
       if (res.ok) {
         ADM.cmbSelCourses.clear(); ADM.cmbSelTests.clear();
@@ -1363,10 +1377,11 @@
       renderCombosGrid(); populateAcItemPicker();
     }
 
-    // ==================== TAB 4: APP-STYLE USER PROFILE CARDS + 4-SLIDE DRAWER ====================
+    // ==================== TAB 4: USERS + TOKEN + SERVER BATCHES DRAWER ====================
     async function loadUsersList() {
       const q = document.getElementById("userSearchQ").value.trim();
-      const res = await api(`/api/v1/admin/sky/${ADM.slug}/users?q=${encodeURIComponent(q)}`);
+      let res = await api(`/api/v1/admin/sky/${ADM.slug}/users-overview?q=${encodeURIComponent(q)}`);
+      if (!res.ok) res = await api(`/api/v1/admin/sky/${ADM.slug}/users?q=${encodeURIComponent(q)}`);
       ADM.users = (res.ok && res.data.users) || [];
       document.getElementById("usersCountPill").textContent = `${ADM.users.length} Users`;
       renderUsersCardsGrid();
@@ -1375,9 +1390,10 @@
     function renderUsersCardsGrid() {
       const st = document.getElementById("userStatusFilter")?.value || "all";
       const rows = ADM.users.filter(u => {
+        if (st === "server") return Number(u.server_courses_count || 0) > 0;
         if (st === "paid") return (u.unlocked || []).length > 0;
+        if (st === "token") return Boolean(u.token_active);
         if (st === "banned") return Boolean(u.is_banned);
-        if (st === "active") return !u.is_banned;
         return true;
       });
       const box = document.getElementById("usersListBox");
@@ -1389,6 +1405,11 @@
       box.innerHTML = rows.map(u => {
         const init = (u.name || "S").trim().charAt(0).toUpperCase();
         const unl = u.unlocked || [];
+        const srvCnt = Number(u.server_courses_count || 0);
+        const tokPill = u.token_active
+          ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[9px] font-black">🔑 TOKEN LIVE</span>`
+          : (u.has_token ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-black">🔑 EXPIRED</span>` : "");
+
         return `
           <div onclick="openUserProfileModal('${esc(u.user_id)}')" class="app-card p-4 cursor-pointer flex flex-col justify-between gap-3">
             <div class="flex items-start gap-3">
@@ -1399,18 +1420,20 @@
                   ${u.is_banned ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black shrink-0">BANNED</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-[9px] font-black shrink-0">ACTIVE</span>`}
                 </div>
                 <div class="text-[11px] text-slate-400 font-semibold mt-0.5 truncate">📱 ${esc(u.phone)} • ID: ${esc(u.user_id)}</div>
-                <div class="text-[10px] text-slate-500 mt-0.5">🕒 ${esc(u.last_active_at || "Recently Active")}</div>
+                <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                  <span class="text-[10px] text-slate-500">🕒 ${esc(u.last_active_at || "Active")}</span>
+                  ${tokPill}
+                </div>
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 text-center text-[11px]">
-              <div class="py-1.5 px-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 font-black">🪙 ${u.coins || 0} Coins</div>
-              <div class="py-1.5 px-2 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-300 font-black">🎓 ${unl.length} Purchased</div>
+            <div class="grid grid-cols-3 gap-1.5 text-center text-[10.5px]">
+              <div class="py-1.5 px-1 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-black">🌐 ${srvCnt} Server</div>
+              <div class="py-1.5 px-1 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 font-black">🎓 ${unl.length} Portal</div>
+              <div class="py-1.5 px-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-black">🪙 ${u.coins || 0}</div>
             </div>
 
-            ${unl.length ? `<div class="flex flex-wrap gap-1">${unl.slice(0, 2).map(e => `<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-200 text-[10px] font-bold truncate max-w-full">🔓 ${esc(e.item_title)}</span>`).join("")}${unl.length > 2 ? `<span class="px-2 py-0.5 rounded-lg bg-blue-900 text-blue-200 text-[10px] font-black">+${unl.length - 2} more</span>` : ""}</div>` : `<div class="text-[11px] text-slate-500 font-semibold">Abhi koi paid course unlocked nahi hai</div>`}
-
-            <button class="btn w-full py-2 text-xs">👤 Open Full Profile & Slides →</button>
+            <button class="btn w-full py-2 text-xs">👤 Open Profile, Token & Batches →</button>
           </div>`;
       }).join("");
     }
@@ -1420,7 +1443,7 @@
       document.getElementById("userProfileModal").classList.add("show");
       switchUserSlide("info");
       populateUserUnlockPicker();
-      await loadUserFullDetail(uid);
+      await loadUserFullDetail(uid, false);
     }
 
     function closeUserProfileModal() {
@@ -1435,30 +1458,29 @@
       document.getElementById("upBodyScroll").scrollTop = 0;
     }
 
-    async function loadUserFullDetail(uid) {
+    async function loadUserFullDetail(uid, refreshLive = false) {
       const ld = document.getElementById("upLoading");
       ld.classList.remove("hidden");
-      const res = await api(`/api/v1/admin/sky/${ADM.slug}/user-detail/${encodeURIComponent(uid)}`);
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/user-detail/${encodeURIComponent(uid)}${refreshLive ? "?refresh_live=1" : ""}`);
       ld.classList.add("hidden");
 
       let d;
       if (res.ok && res.data.profile) {
         d = res.data;
       } else {
-        // Graceful fallback using cached users list if new backend route isn't deployed yet
         const u = ADM.users.find(x => String(x.user_id) === String(uid)) || { user_id: uid, name: "Student", phone: uid, coins: 0, unlocked: [] };
         d = {
-          profile: { user_id: u.user_id, name: u.name, phone: u.phone, email: "", state: "", city: "", category: "", target_exam: "", last_active_at: u.last_active_at, is_banned: u.is_banned, ban_until_str: u.ban_until_str, total_spent_inr: 0 },
-          wallet: { coins: u.coins || 0, refer_code: "", referrals_count: 0 },
+          profile: { user_id: u.user_id, name: u.name, phone: u.phone, last_active_at: u.last_active_at, is_banned: u.is_banned, ban_until_str: u.ban_until_str, total_spent_inr: 0 },
+          token_info: null, server_courses: [], wallet: { coins: u.coins || 0, refer_code: "", referrals_count: 0 },
           devices: [], enrollments: u.unlocked || [], payments: [], coin_txns: [],
-          progress: { videos_watched: 0, total_watch_mins: 0, tests_attempted: 0, recent_attempts: [] },
-          tickets: []
+          progress: { videos_watched: 0, total_watch_mins: 0, tests_attempted: 0, recent_attempts: [] }, tickets: []
         };
       }
       ADM.activeUserDetail = d;
-      const p = d.profile, w = d.wallet || {};
+      const p = d.profile, w = d.wallet || {}, ti = d.token_info || null;
+      const srvList = d.server_courses || [];
+      const enrs = d.enrollments || [];
 
-      // Header
       document.getElementById("upAvatar").textContent = (p.name || "S").charAt(0).toUpperCase();
       document.getElementById("upName").textContent = p.name || "Student";
       document.getElementById("upSubLine").textContent = `ID: ${p.user_id} • 📱 ${p.phone || "--"} • Active: ${p.last_active_at || "--"}`;
@@ -1466,14 +1488,32 @@
       stB.textContent = p.is_banned ? `🔴 BANNED (${p.ban_until_str || "Perm"})` : "🟢 ACTIVE";
       stB.className = `px-2.5 py-0.5 rounded-full text-[10px] font-black ${p.is_banned ? "bg-rose-600 text-white" : "bg-emerald-500 text-white"}`;
 
-      // Counts
-      document.getElementById("upEnrCnt").textContent = (d.enrollments || []).length;
+      document.getElementById("upSrvCntTab").textContent = srvList.length;
+      document.getElementById("upEnrCnt").textContent = enrs.length;
       document.getElementById("upPayCnt").textContent = (d.payments || []).length;
+      document.getElementById("upStatSrv").textContent = srvList.length;
+      document.getElementById("upStatUnl").textContent = enrs.length;
       document.getElementById("upStatCoins").textContent = w.coins || 0;
       document.getElementById("upStatPaid").textContent = `₹${p.total_spent_inr || 0}`;
-      document.getElementById("upStatUnl").textContent = (d.enrollments || []).length;
-      document.getElementById("upStatRef").textContent = w.referrals_count || 0;
       document.getElementById("upReferCodeTag").textContent = w.refer_code ? `Refer: ${w.refer_code}` : "";
+
+      // JWT Token Card
+      const tokInp = document.getElementById("upTokDisplay");
+      const tokBadge = document.getElementById("upTokBadge");
+      const tokExp = document.getElementById("upTokExp");
+      tokInp.type = "password";
+      document.getElementById("upTokEyeBtn").textContent = "👁️";
+      if (ti && ti.token) {
+        tokInp.value = ti.token;
+        tokBadge.textContent = ti.expired ? "🔴 EXPIRED" : "🟢 ACTIVE";
+        tokBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-black ${ti.expired ? "bg-rose-600 text-white" : "bg-emerald-600 text-white"}`;
+        tokExp.textContent = `Exp: ${ti.exp_str || "--"} • Source: ${ti.source || "login"}`;
+      } else {
+        tokInp.value = "";
+        tokBadge.textContent = "⚪ NO TOKEN";
+        tokBadge.className = "px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-700 text-slate-300";
+        tokExp.textContent = "User ke next login par auto-save hoga ya niche paste karein";
+      }
 
       // Slide 1: Editable Profile
       document.getElementById("upEdName").value = p.name || "";
@@ -1491,22 +1531,42 @@
           <span class="text-[10px] text-slate-400">${esc(dv.login_at || "")}</span>
         </div>`).join("") : `<div class="text-slate-500">No active device sessions recorded.</div>`;
 
-      // Slide 2: Purchased / Unlocked Courses Cards
-      const enrs = d.enrollments || [];
+      // Slide 2A: LIVE RWA SERVER BATCHES (WITH REAL BANNER + NAME + QUICK RULE BUTTON)
+      document.getElementById("upServerCoursesGrid").innerHTML = srvList.length ? srvList.map(sc => {
+        const th = normalizeBannerUrl(sc.exam_logo) || FALLBACK_THUMB;
+        return `
+          <div class="app-card overflow-hidden flex flex-col">
+            <div class="relative aspect-video bg-slate-900">
+              <img src="${esc(th)}" referrerpolicy="no-referrer" onerror="this.src='${FALLBACK_THUMB}'" class="w-full h-full object-cover">
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[9px] font-black">🌐 SERVER LIVE</span>
+              <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-950/85 text-slate-200 text-[9px] font-bold">ID: ${esc(sc.course_id)}</span>
+            </div>
+            <div class="p-2.5 flex-1 flex flex-col justify-between gap-2 text-xs">
+              <div>
+                <div class="text-[10px] text-sky-400 font-bold truncate">${esc(sc.category || "RWA Live Batch")}</div>
+                <div class="font-black text-white leading-snug mt-0.5">${esc(sc.course_name)}</div>
+              </div>
+              <button onclick="openAccessModal('course','${esc(sc.course_id)}','${esc(sc.course_name)}','${esc(th)}')" class="btn btn-slate py-1.5 text-[10.5px] w-full">⚙️ Set Paid / Free / Demo</button>
+            </div>
+          </div>`;
+      }).join("") : `<div class="col-span-full text-xs text-slate-400 text-center py-4">${ti && !ti.expired ? 'Server se abhi koi paid batch nahi mila — "🔄 Live Server Check" click karein.' : 'Is user ka active RWA JWT Token nahi hai (Profile slide mein token save karke sync kar sakte hain).'}</div>`;
+
+      // Slide 2C: Portal Purchased / Unlocked Batches
       document.getElementById("upEnrollmentsGrid").innerHTML = enrs.length ? enrs.map(e => {
         const catItem = findCatalogItem(e.item_type, e.item_id);
         const thumb = (catItem && catItem.thumb) || FALLBACK_THUMB;
+        const title = (!isGenericTitle(e.item_title) ? e.item_title : (catItem && catItem.title)) || `Batch #${e.item_id}`;
         return `
           <div class="app-card p-3 flex gap-3 items-center">
-            <img src="${esc(thumb)}" onerror="this.src='${FALLBACK_THUMB}'" class="w-16 h-12 rounded-xl object-cover bg-slate-800 shrink-0">
+            <img src="${esc(thumb)}" referrerpolicy="no-referrer" onerror="this.src='${FALLBACK_THUMB}'" class="w-16 h-12 rounded-xl object-cover bg-slate-800 shrink-0">
             <div class="min-w-0 flex-1 text-xs">
-              <div class="text-[10px] font-black text-sky-400 uppercase">${esc(e.item_type || "course")}</div>
-              <div class="font-black text-white truncate">${esc(e.item_title || (catItem && catItem.title) || e.item_id)}</div>
-              <div class="text-[10px] text-emerald-400 font-bold mt-0.5">Valid till: ${esc(e.expires_at || "Lifetime")}</div>
+              <div class="text-[10px] font-black text-emerald-400 uppercase">${esc(e.item_type || "course")} • ID: ${esc(e.item_id)}</div>
+              <div class="font-black text-white truncate">${esc(title)}</div>
+              <div class="text-[10px] text-slate-400 font-bold mt-0.5">Valid till: ${esc(e.expires_at || "Lifetime")}</div>
             </div>
             <button onclick="lockActiveUserItem('${esc(e.item_id)}')" class="btn btn-red py-1.5 px-2.5 text-[10px] shrink-0">🔒 Lock</button>
           </div>`;
-      }).join("") : `<div class="col-span-full list-row text-center text-xs text-slate-500 py-5">Is user ne abhi koi paid course ya test series purchase nahi kiya hai. Upar dropdown se 1-click unlock kar sakte hain.</div>`;
+      }).join("") : `<div class="col-span-full list-row text-center text-xs text-slate-500 py-5">Portal par koi manually unlocked ya purchased item nahi hai. Upar dropdown se 1-click unlock karein.</div>`;
 
       // Slide 3: UTR Payments & Coins
       const pays = d.payments || [];
@@ -1527,12 +1587,11 @@
           <span class="font-black ${tx.type === "credit" ? "text-emerald-400" : "text-rose-400"}">${tx.type === "credit" ? "+" : "-"}${tx.amount} 🪙</span>
         </div>`).join("") : `<div class="list-row text-xs text-slate-500 text-center">No coin transactions yet.</div>`;
 
-      // Slide 4: Progress & Support Tickets
+      // Slide 4: Progress
       const pr = d.progress || {};
       document.getElementById("upPrVids").textContent = pr.videos_watched || 0;
       document.getElementById("upPrMins").textContent = `${pr.total_watch_mins || 0}m`;
       document.getElementById("upPrTests").textContent = pr.tests_attempted || 0;
-
       const atts = pr.recent_attempts || [];
       document.getElementById("upAttemptsList").innerHTML = atts.length ? atts.map(a => `
         <div class="list-row flex justify-between items-center text-xs">
@@ -1546,6 +1605,45 @@
           <div class="flex justify-between"><b class="text-rose-400">${esc(tk.subject)}</b><span class="text-[10px] text-slate-400">${esc(tk.status)}</span></div>
           <div class="text-slate-300">${esc(tk.message)}</div>
         </div>`).join("") : `<div class="list-row text-xs text-slate-500 text-center">No support tickets.</div>`;
+    }
+
+    function toggleUserTokenEye() {
+      const inp = document.getElementById("upTokDisplay");
+      const btn = document.getElementById("upTokEyeBtn");
+      if (inp.type === "password") { inp.type = "text"; btn.textContent = "🙈"; }
+      else { inp.type = "password"; btn.textContent = "👁️"; }
+    }
+
+    function copyActiveUserToken() {
+      const val = document.getElementById("upTokDisplay").value.trim();
+      if (!val) return toast("Koi token saved nahi hai.", "warning");
+      navigator.clipboard.writeText(val).then(() => toast("📋 User JWT Token Copied!", "success"));
+    }
+
+    async function saveActiveUserToken() {
+      if (!ADM.activeUserId) return;
+      const tok = document.getElementById("upNewTokInp").value.trim();
+      if (tok.length < 20) return toast("Valid JWT token paste karein.", "warning");
+      const res = await api(`/api/v1/admin/sky/${ADM.slug}/user-detail/${encodeURIComponent(ADM.activeUserId)}/token`, "POST", { token: tok });
+      if (res.ok) {
+        document.getElementById("upNewTokInp").value = "";
+        toast(`🔑 Token saved! ${res.data.synced_batches || 0} server batches merge hue.`, "success");
+        await loadCatalog(true);
+        await loadUserFullDetail(ADM.activeUserId, false);
+        loadUsersList();
+      } else {
+        toast(res.data.message || "Token save fail hua.", "error");
+      }
+    }
+
+    async function refreshActiveUserServerBatches(btn) {
+      if (!ADM.activeUserId) return;
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ Checking..."; }
+      await loadUserFullDetail(ADM.activeUserId, true);
+      await loadCatalog(true);
+      populateUserUnlockPicker();
+      if (btn) { btn.disabled = false; btn.textContent = "🔄 Live Server Check"; }
+      toast("🌐 Server batches synced & merged!", "success");
     }
 
     function populateUserUnlockPicker() {
@@ -1570,13 +1668,8 @@
         city: document.getElementById("upEdCity").value.trim(),
         category: document.getElementById("upEdCat").value.trim()
       });
-      if (res.ok) {
-        toast("✅ Student Profile Updated!", "success");
-        await loadUserFullDetail(ADM.activeUserId);
-        loadUsersList();
-      } else {
-        toast(res.data.message || "Backend update deploy karein", "error");
-      }
+      if (res.ok) { toast("✅ Student Profile Updated!", "success"); await loadUserFullDetail(ADM.activeUserId); loadUsersList(); }
+      else toast(res.data.message || "Update failed", "error");
     }
 
     async function modActiveUser(action, hours = null) {
@@ -1612,41 +1705,29 @@
       if (res.ok) { toast("🔒 Item locked!", "info"); await loadUserFullDetail(ADM.activeUserId); loadUsersList(); }
     }
 
-    // ==================== TAB 5: NOTIFICATIONS & BANNERS (WITH DIRECT PICKERS) ====================
+    // ==================== TAB 5: NOTIFICATIONS & BANNERS ====================
     function toggleNotifFilterInputs() {
       const v = document.getElementById("ntfTarget").value;
       document.getElementById("ntfTargetUsers").classList.toggle("hidden", v !== "users");
       document.getElementById("ntfTargetCoursePick").classList.toggle("hidden", v !== "courses");
     }
-
     function populateNotifActionPicker() {
       const t = document.getElementById("ntfActType")?.value || "none";
       const wrap = document.getElementById("ntfActIdWrap");
       if (!wrap) return;
-      if (t === "course") {
-        wrap.innerHTML = `<select id="ntfActId" class="inp"><option value="">-- Choose Course --</option>${ADM.courses.map(c => `<option value="${esc(c.course_id)}">${esc(c.course_name)}</option>`).join("")}</select>`;
-      } else if (t === "test_series") {
-        wrap.innerHTML = `<select id="ntfActId" class="inp"><option value="">-- Choose Test Series --</option>${ADM.series.map(s => `<option value="${esc(s.series_id)}">${esc(s.title)}</option>`).join("")}</select>`;
-      } else if (t === "tab") {
-        wrap.innerHTML = `<select id="ntfActId" class="inp"><option value="courses">Paid Courses</option><option value="tests">Test Series</option><option value="refer">Refer & Earn</option><option value="pdf_notes">PDF Notes</option><option value="join_us">Join Us</option></select>`;
-      } else {
-        wrap.innerHTML = `<input id="ntfActId" type="text" placeholder="${t === "url" ? "https://..." : "No target needed"}" class="inp">`;
-      }
+      if (t === "course") wrap.innerHTML = `<select id="ntfActId" class="inp"><option value="">-- Choose Course --</option>${ADM.courses.map(c => `<option value="${esc(c.course_id)}">${esc(c.course_name)}</option>`).join("")}</select>`;
+      else if (t === "test_series") wrap.innerHTML = `<select id="ntfActId" class="inp"><option value="">-- Choose Test Series --</option>${ADM.series.map(s => `<option value="${esc(s.series_id)}">${esc(s.title)}</option>`).join("")}</select>`;
+      else if (t === "tab") wrap.innerHTML = `<select id="ntfActId" class="inp"><option value="courses">Paid Courses</option><option value="tests">Test Series</option><option value="refer">Refer & Earn</option><option value="pdf_notes">PDF Notes</option><option value="join_us">Join Us</option></select>`;
+      else wrap.innerHTML = `<input id="ntfActId" type="text" placeholder="${t === "url" ? "https://..." : "No target needed"}" class="inp">`;
     }
-
     function populateBannerTargetPicker() {
       const t = document.getElementById("bnrActType")?.value || "course";
       const wrap = document.getElementById("bnrActValWrap");
       if (!wrap) return;
-      if (t === "course") {
-        wrap.innerHTML = `<select id="bnrActVal" class="inp"><option value="">-- Choose Course --</option>${ADM.courses.map(c => `<option value="${esc(c.course_id)}">${esc(c.course_name)}</option>`).join("")}</select>`;
-      } else if (t === "test_series") {
-        wrap.innerHTML = `<select id="bnrActVal" class="inp"><option value="">-- Choose Test Series --</option>${ADM.series.map(s => `<option value="${esc(s.series_id)}">${esc(s.title)}</option>`).join("")}</select>`;
-      } else {
-        wrap.innerHTML = `<input id="bnrActVal" type="text" placeholder="${t === "url" ? "https://..." : "Tab name (courses/tests/refer)"}" class="inp">`;
-      }
+      if (t === "course") wrap.innerHTML = `<select id="bnrActVal" class="inp"><option value="">-- Choose Course --</option>${ADM.courses.map(c => `<option value="${esc(c.course_id)}">${esc(c.course_name)}</option>`).join("")}</select>`;
+      else if (t === "test_series") wrap.innerHTML = `<select id="bnrActVal" class="inp"><option value="">-- Choose Test Series --</option>${ADM.series.map(s => `<option value="${esc(s.series_id)}">${esc(s.title)}</option>`).join("")}</select>`;
+      else wrap.innerHTML = `<input id="bnrActVal" type="text" placeholder="${t === "url" ? "https://..." : "Tab name"}" class="inp">`;
     }
-
     async function loadNotifications() {
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/notifications`);
       const rows = (res.ok && res.data.notifications) || [];
@@ -1656,7 +1737,6 @@
           <button onclick="delNotif('${esc(n.notif_id)}')" class="btn btn-red py-1 px-2 text-[10px]">🗑</button>
         </div>`).join("") : `<div class="text-xs text-slate-500">No notifications yet.</div>`;
     }
-
     async function sendSkyNotification() {
       const title = document.getElementById("ntfTitle").value.trim(), message = document.getElementById("ntfMsg").value.trim();
       if (!title || !message) return toast("Title & Message required.", "warning");
@@ -1678,13 +1758,12 @@
       document.getElementById("bannersListBox").innerHTML = rows.length ? rows.map(b => `
         <div class="app-card p-3 flex justify-between items-center gap-2.5 text-xs">
           <div class="flex items-center gap-2.5 min-w-0">
-            <img src="${esc(b.image_url || FALLBACK_THUMB)}" onerror="this.src='${FALLBACK_THUMB}'" class="w-16 h-10 rounded-lg object-cover bg-slate-800 shrink-0">
+            <img src="${esc(normalizeBannerUrl(b.image_url) || FALLBACK_THUMB)}" referrerpolicy="no-referrer" onerror="this.src='${FALLBACK_THUMB}'" class="w-16 h-10 rounded-lg object-cover bg-slate-800 shrink-0">
             <div class="min-w-0"><b class="text-sky-400 truncate block">${esc(b.title)}</b><div class="text-[10px] text-slate-400">${esc(b.badge)} • ${esc(b.action_type)}: ${esc(b.action_value)}</div></div>
           </div>
           <button onclick="delBanner('${esc(b.banner_id)}')" class="btn btn-red py-1.5 px-2.5 text-[10px] shrink-0">🗑</button>
         </div>`).join("") : `<div class="col-span-full text-xs text-slate-500">No manual banners yet.</div>`;
     }
-
     async function addSkyBanner() {
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/banners`, "POST", {
         title: document.getElementById("bnrTitle").value.trim(), subtitle: document.getElementById("bnrSub").value.trim(),
@@ -1733,13 +1812,11 @@
     }
     async function replyReq(rid) {
       const dev_reply = document.getElementById(`rr_${rid}`).value.trim();
-      const status = document.getElementById(`rs_${rid}`).value;
-      const res = await api(`/api/v1/admin/sky/requests/${rid}/reply`, "POST", { dev_reply, status });
+      const res = await api(`/api/v1/admin/sky/requests/${rid}/reply`, "POST", { dev_reply, status: document.getElementById(`rs_${rid}`).value });
       if (res.ok) { toast("📩 Request Reply Sent!", "success"); loadDeskTab(); }
     }
     async function replyRev(id, status) {
-      const admin_reply = document.getElementById(`vr_${id}`).value.trim();
-      const res = await api(`/api/v1/admin/sky/reviews/${id}/reply`, "POST", { admin_reply, status });
+      const res = await api(`/api/v1/admin/sky/reviews/${id}/reply`, "POST", { admin_reply: document.getElementById(`vr_${id}`).value.trim(), status });
       if (res.ok) { toast("⭐ Review Updated!", "success"); loadDeskTab(); }
     }
 
@@ -1765,7 +1842,7 @@
     }
     async function delHub(id) { await api(`/api/v1/admin/sky/${ADM.slug}/hub?item_id=${encodeURIComponent(id)}`, "DELETE"); loadHubItems(); }
 
-    // ==================== TAB 8 & 9: FULL SOCIAL MEDIA EDITOR, POPUP & SYSTEM ====================
+    // ==================== TAB 8 & 9: SOCIAL MEDIA EDITOR, POPUP & SYSTEM ====================
     async function loadConfigToForms() {
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`);
       if (!res.ok) return;
@@ -1836,7 +1913,6 @@
         document.getElementById("jlUrl").value = url;
       }
     }
-
     function resetJoinLinkForm() {
       document.getElementById("jlEditIdx").value = "-1";
       document.getElementById("jlLabel").value = "";
@@ -1848,7 +1924,6 @@
       document.getElementById("jlCancelEditBtn").classList.add("hidden");
       document.getElementById("jlEditBadge").classList.add("hidden");
     }
-
     function editJoinLink(idx) {
       const list = (ADM.cfg && ADM.cfg.join_links) || [];
       const item = list[idx];
@@ -1864,7 +1939,6 @@
       document.getElementById("jlEditBadge").classList.remove("hidden");
       document.getElementById("jlLabel").focus();
     }
-
     function renderJoinLinksEditor() {
       const list = (ADM.cfg && ADM.cfg.join_links) || [];
       document.getElementById("joinLinksBox").innerHTML = list.map((l, i) => {
@@ -1892,40 +1966,27 @@
           </div>`;
       }).join("") || `<div class="col-span-full text-xs text-slate-500 text-center py-4">No Join Us buttons yet.</div>`;
     }
-
     async function persistJoinLinks(list, msg) {
       const ordered = list.map((x, idx) => ({ ...x, order: idx + 1 }));
       const res = await api(`/api/v1/admin/sky/${ADM.slug}/config`, "POST", { join_links: ordered });
       if (res.ok) { ADM.cfg = res.data.config; toast(msg, "success"); renderJoinLinksEditor(); }
     }
-
     async function saveJoinLinkBtn() {
       const label = document.getElementById("jlLabel").value.trim(), url = document.getElementById("jlUrl").value.trim();
       if (!label || !url) return toast("Button Name & URL required.", "warning");
       const list = [...((ADM.cfg && ADM.cfg.join_links) || [])];
       const editIdx = parseInt(document.getElementById("jlEditIdx").value, 10);
-      const payload = {
-        label, subtitle: document.getElementById("jlSub").value.trim(), url,
-        icon: document.getElementById("jlIcon").value.trim() || "🔗",
-        color: document.getElementById("jlColor").value
-      };
-      if (editIdx >= 0 && list[editIdx]) {
-        list[editIdx] = { ...list[editIdx], ...payload };
-        await persistJoinLinks(list, "✅ Social Button Updated!");
-      } else {
-        list.push({ id: "jl_" + Date.now(), ...payload, enabled: true, order: list.length + 1 });
-        await persistJoinLinks(list, "🌐 Social Button Added!");
-      }
+      const payload = { label, subtitle: document.getElementById("jlSub").value.trim(), url, icon: document.getElementById("jlIcon").value.trim() || "🔗", color: document.getElementById("jlColor").value };
+      if (editIdx >= 0 && list[editIdx]) { list[editIdx] = { ...list[editIdx], ...payload }; await persistJoinLinks(list, "✅ Social Button Updated!"); }
+      else { list.push({ id: "jl_" + Date.now(), ...payload, enabled: true, order: list.length + 1 }); await persistJoinLinks(list, "🌐 Social Button Added!"); }
       resetJoinLinkForm();
     }
-
     async function toggleJoinLinkEnabled(idx) {
       const list = [...((ADM.cfg && ADM.cfg.join_links) || [])];
       if (!list[idx]) return;
       list[idx] = { ...list[idx], enabled: list[idx].enabled === false };
       await persistJoinLinks(list, list[idx].enabled ? "👁️ Button Visible!" : "🙈 Button Hidden!");
     }
-
     async function moveJoinLink(idx, dir) {
       const list = [...((ADM.cfg && ADM.cfg.join_links) || [])];
       const target = idx + dir;
@@ -1933,7 +1994,6 @@
       [list[idx], list[target]] = [list[target], list[idx]];
       await persistJoinLinks(list, "↕️ Order Updated!");
     }
-
     async function deleteJoinLink(idx) {
       if (!confirm("Is social button ko delete karein?")) return;
       const list = [...((ADM.cfg && ADM.cfg.join_links) || [])];
@@ -1941,7 +2001,6 @@
       resetJoinLinkForm();
       await persistJoinLinks(list, "🗑 Button Deleted!");
     }
-
     async function savePopupConfig() {
       const backup_popup = {
         enabled: document.getElementById("bpEn").checked,
