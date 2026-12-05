@@ -1,12 +1,12 @@
-// =========================================================
-// RAJ PROJECT — RWA SKY PRO OTT PLAYER ENGINE | FILE 2/4: sky-player.js
-// Exact player_2.js Engine (Borderless, No-Split):
-//  - Error 153 Permanent Fix + True HD 1080p/720p YouTube Anti-Leak Engine
-//  - HLS Dual-Proxy Failover (proplayer.allswbatch22 -> test.src22420)
-//  - 100% Transparent Auto-Hide Controls + Touch Gestures (±10s, Hold 2x,
-//    Brightness/Volume Swipe) + A-B Loop, Board Screenshot, Audio-Only,
-//    Sleep Timer, Screen Lock, PiP, Merged MP4 Download & Auto-Play Next
-// =========================================================
+// =========================================================================
+// RAJ PROJECT — RWA SKY CLEAN OTT PLAYER ENGINE | FILE 2/4: sky-player.js
+// Permanent Fixes:
+//  - Strictly 720p / 480p Quality Lock for Vault & Cloud Videos
+//  - 100% In-App Offline Video Download (IndexedDB Blob Storage + Offline Play)
+//  - Audio-Only, Lock, A-B Loop & Inner PDF Buttons Completely Removed
+//  - Error 153 Permanent Fix (YouTube Anti-Leak HD) + HLS Dual-Proxy Failover
+//  - 100% Transparent Auto-Hide Controls + Touch Gestures + Auto-Play Next
+// =========================================================================
 
 const HLS_STREAM_PROXIES = [
   "https://proplayer.allswbatch22.workers.dev/stream?url=",
@@ -27,21 +27,22 @@ const _ctrlBar = () => document.getElementById("playerControlsBar");
 let _hls = null;
 let _cachedEdgeToken = "";
 let _resumeSeekTime = 0;
+let _activeBlobUrl = "";
 
-// Anti-Leak YouTube HD Engine State
+// Anti-Leak YouTube Engine State (Strictly 720p / 480p)
 let _isYtMode = false;
 let _ytPlayer = null;
 let _ytApiReady = false;
 let _ytPendingId = null;
 let _ytTickInterval = null;
 let _ytQualityRetryTimer = null;
-let _savedYtQuality = localStorage.getItem("rwa_yt_quality") || "hd1080";
+let _savedYtQuality = (() => {
+  const q = localStorage.getItem("rwa_yt_quality_v2");
+  return (q === "hd720" || q === "large") ? q : "hd720";
+})();
 
 let _controlsAutoHideTimer = null;
-let _isScreenLocked = false;
-let _isAudioOnly = false;
 let _brightnessLevel = 1.0;
-let _abLoop = { a: null, b: null };
 let _sleepTimerId = null;
 let _autoPlayTimerId = null;
 let _lastProgressSaveTs = 0;
@@ -50,14 +51,15 @@ let _lastWatchTickTs = 0;
 let _normalSpeedBeforeHold = 1.0;
 let _holdSpeedActive = false;
 let _failoverAttempted = false;
+let _isDownloadingOffline = false;
 
 function _pToast(msg, type = "info") {
   if (typeof window.skyToast === "function") window.skyToast(msg, type);
 }
 
-// =========================================================
-// 1. UNIFIED MEDIA ADAPTER (CONTROLS BOTH HLS <video> & YOUTUBE)
-// =========================================================
+// =========================================================================
+// 1. UNIFIED MEDIA ADAPTER (HLS <video>, OFFLINE BLOB & YOUTUBE)
+// =========================================================================
 function getCurTime() {
   if (_isYtMode && _ytPlayer && typeof _ytPlayer.getCurrentTime === "function") {
     return _ytPlayer.getCurrentTime() || 0;
@@ -132,12 +134,12 @@ function fmtPlayerTime(x) {
     : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-// =========================================================
+// =========================================================================
 // 2. 100% TRANSPARENT CONTROLS AUTO-HIDE ENGINE
-// =========================================================
+// =========================================================================
 function showPlayerControls(autoHide = true) {
   const bar = _ctrlBar();
-  if (_isScreenLocked || !bar) return;
+  if (!bar) return;
   bar.classList.remove("hidden-controls");
   if (_controlsAutoHideTimer) clearTimeout(_controlsAutoHideTimer);
   if (autoHide) scheduleControlsAutoHide();
@@ -159,9 +161,9 @@ function scheduleControlsAutoHide(delayMs = 3000) {
   }, delayMs);
 }
 
-// =========================================================
-// 3. YOUTUBE ID EXTRACTOR + ANTI-LEAK TRUE HD ENGINE (ERROR 153 FIX)
-// =========================================================
+// =========================================================================
+// 3. YOUTUBE ANTI-LEAK ENGINE (ERROR 153 FIX + STRICT 720p / 480p LOCK)
+// =========================================================================
 function extractCleanYtId(raw) {
   const s = String(raw || "").trim();
   const m = s.match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);
@@ -232,12 +234,13 @@ window.onYouTubeIframeAPIReady = function() {
   }
 };
 
-function applyYtHdQuality(nudgeSeek = false) {
+function applyYtLockedQuality(nudgeSeek = false) {
   if (!_isYtMode || !_ytPlayer) return;
-  const q = _savedYtQuality || "hd1080";
+  const q = (_savedYtQuality === "large") ? "large" : "hd720";
   try {
     if (typeof _ytPlayer.setPlaybackQualityRange === "function") {
-      _ytPlayer.setPlaybackQualityRange(q === "default" ? "hd720" : q);
+      // Lock range strictly between 480p (large) and 720p (hd720)
+      _ytPlayer.setPlaybackQualityRange(q, q);
     }
     if (typeof _ytPlayer.setPlaybackQuality === "function") {
       _ytPlayer.setPlaybackQuality(q);
@@ -280,6 +283,7 @@ function mountAntiLeakYouTube(videoId) {
   const mount = document.getElementById("ytApiMount");
   if (!mount) return;
 
+  const targetVq = (_savedYtQuality === "large") ? "large" : "hd720";
   const params = new URLSearchParams({
     enablejsapi: "1",
     autoplay: "1",
@@ -290,7 +294,7 @@ function mountAntiLeakYouTube(videoId) {
     modestbranding: "1",
     playsinline: "1",
     rel: "0",
-    vq: (_savedYtQuality && _savedYtQuality !== "default") ? _savedYtQuality : "hd1080"
+    vq: targetVq
   });
   if (window.location.origin && window.location.origin.startsWith("http")) {
     params.set("origin", window.location.origin);
@@ -310,14 +314,14 @@ function mountAntiLeakYouTube(videoId) {
       onReady: () => {
         showLoader(false);
         populateQualitySettings([]);
-        applyYtHdQuality(false);
+        applyYtLockedQuality(false);
         applyAutoResumeIfAvailable();
         applySavedPlaybackRate();
         setupLockScreenMediaSession();
         try { _ytPlayer.playVideo(); } catch {}
         startYtProgressTicker();
         scheduleControlsAutoHide(3000);
-        _ytQualityRetryTimer = setTimeout(() => applyYtHdQuality(false), 2500);
+        _ytQualityRetryTimer = setTimeout(() => applyYtLockedQuality(false), 2200);
       },
       onStateChange: (ev) => {
         const st = ev.data;
@@ -327,7 +331,7 @@ function mountAntiLeakYouTube(videoId) {
           hideYtErrorOverlay();
           if (toggleBtn) toggleBtn.textContent = "⏸";
           _lastWatchTickTs = Date.now();
-          applyYtHdQuality(false);
+          applyYtLockedQuality(false);
           scheduleControlsAutoHide(3000);
           if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
         } else if (st === 2) {
@@ -349,22 +353,10 @@ function mountAntiLeakYouTube(videoId) {
       onError: (ev) => {
         showLoader(false);
         const code = Number(ev && ev.data);
-        if (code === 101 || code === 150) {
-          showYtErrorOverlay(
-            `Embedding Disabled (Code ${code})`,
-            "Is channel ke owner ne external websites par video embed block kiya hua hai. Is class ko apne Unlisted channel par upload karke ID update karein."
-          );
-        } else if (code === 153) {
-          showYtErrorOverlay(
-            "Player Configuration Error (Code 153)",
-            "Referrer header block ho raha hai. Portal ko HTTPS URL par kholein aur browser cache refresh karein."
-          );
-        } else {
-          showYtErrorOverlay(
-            `Stream Unavailable (Code ${code || "ERR"})`,
-            "Video abhi load nahi ho paya. Kripya internet check karke Retry dabayein."
-          );
-        }
+        showYtErrorOverlay(
+          `Stream Unavailable (Code ${code || "ERR"})`,
+          "Video abhi load nahi ho paya. Kripya Retry dabayein ya Report Error se batayein."
+        );
         _pToast(`⚠️ Stream error (Code ${code || "ERR"})`, "warning");
       }
     }
@@ -379,9 +371,9 @@ function startYtProgressTicker() {
   }, 500);
 }
 
-// =========================================================
-// 4. HLS DUAL-PROXY ENGINE + EDGE-CACHE-TOKEN LOADER
-// =========================================================
+// =========================================================================
+// 4. HLS DUAL-PROXY ENGINE (720p / 480p DEFAULT) + OFFLINE BLOB SUPPORT
+// =========================================================================
 function getStreamProxy() { return HLS_STREAM_PROXIES[_activeProxyIdx] || HLS_STREAM_PROXIES[0]; }
 function getSegmentProxy() { return HLS_SEGMENT_PROXIES[_activeProxyIdx] || HLS_SEGMENT_PROXIES[0]; }
 function showLoader(show) { document.getElementById("bufferLoader")?.classList.toggle("hidden", !show); }
@@ -396,7 +388,7 @@ function showGestureHud(text, autoHideMs = 1200) {
 }
 
 function isValidHttpUrl(u) {
-  try { return ["http:", "https:"].includes(new URL(u).protocol); } catch { return false; }
+  try { return ["http:", "https:", "blob:"].includes(new URL(u).protocol); } catch { return false; }
 }
 
 function unwrapOriginalPlayerUrl(u) {
@@ -456,7 +448,7 @@ function setupLockScreenMediaSession() {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: lec.title || "RWA Sky Class",
       artist: crs.course_name || "RWA Sky Portal",
-      album: "RWA Course Vault",
+      album: "RWA Cloud",
       artwork: [{ src: lec.thumbnail || "https://placehold.co/512x512/0284c7/ffffff.png?text=RWA", sizes: "512x512", type: "image/png" }]
     });
     navigator.mediaSession.setActionHandler("play", () => mediaPlay());
@@ -508,16 +500,9 @@ function flushWatchSessionMinutes() {
   }
 }
 
-function resetAbLoop() {
-  _abLoop = { a: null, b: null };
-  document.getElementById("abLoopBadge")?.classList.add("hidden");
-  document.getElementById("abLoopBtn")?.classList.remove("active-loop");
-}
-
 function stopSkyPlayerMedia() {
   flushWatchSessionMinutes();
   cancelAutoPlayNext(true);
-  resetAbLoop();
   if (_controlsAutoHideTimer) { clearTimeout(_controlsAutoHideTimer); _controlsAutoHideTimer = null; }
   destroyYtPlayerInstance();
   hideYtErrorOverlay();
@@ -527,6 +512,10 @@ function stopSkyPlayerMedia() {
   if (_hls) { try { _hls.destroy(); } catch {} _hls = null; }
   const v = _v();
   if (v) { v.style.visibility = "visible"; v.pause(); v.removeAttribute("src"); v.load(); }
+  if (_activeBlobUrl) {
+    try { URL.revokeObjectURL(_activeBlobUrl); } catch {}
+    _activeBlobUrl = "";
+  }
   const ytFrame = document.getElementById("ytFrame");
   if (ytFrame) ytFrame.src = "";
   showLoader(false);
@@ -538,7 +527,6 @@ window.stopPlayer = stopSkyPlayerMedia;
 window.closeSkyPlayer = function() {
   saveCurrentProgressNow(false);
   stopSkyPlayerMedia();
-  togglePlayerScreenLock(false);
   document.getElementById("settingsMenu")?.classList.remove("show");
   if (typeof window.closeInlinePlayerPdf === "function") window.closeInlinePlayerPdf();
   document.getElementById("skyPlayerOverlay")?.classList.remove("show");
@@ -560,6 +548,22 @@ function applyAutoResumeIfAvailable() {
   }
 }
 
+function pick720Or480HlsLevel(levels) {
+  if (!Array.isArray(levels) || !levels.length) return -1;
+  // Strictly prefer 720p, then 480p, then closest <= 720p
+  let idx720 = -1, idx480 = -1, bestUnder = -1, bestUnderH = 0;
+  levels.forEach((lv, i) => {
+    const h = Number(lv.height || 0);
+    if (h >= 680 && h <= 760) idx720 = i;
+    else if (h >= 440 && h <= 520) idx480 = i;
+    if (h > 0 && h <= 760 && h > bestUnderH) { bestUnderH = h; bestUnder = i; }
+  });
+  if (idx720 >= 0) return idx720;
+  if (idx480 >= 0) return idx480;
+  if (bestUnder >= 0) return bestUnder;
+  return 0;
+}
+
 function startSkyPlayerMedia(isFailoverRetry = false) {
   const inp = _urlInput();
   const raw = inp ? inp.value.trim() : "";
@@ -570,6 +574,26 @@ function startSkyPlayerMedia(isFailoverRetry = false) {
   showLoader(true);
 
   const cleanRaw = unwrapOriginalPlayerUrl(raw);
+
+  // Offline In-App Blob Video Playback (from IndexedDB Downloads!)
+  if (cleanRaw.startsWith("blob:")) {
+    _activeBlobUrl = cleanRaw;
+    document.getElementById("ytScreen")?.classList.add("hidden");
+    _hlsScreen()?.classList.remove("hidden");
+    const v = _v();
+    v.src = cleanRaw;
+    populateQualitySettings([]);
+    v.onloadedmetadata = () => {
+      showLoader(false);
+      applyAutoResumeIfAvailable();
+      applySavedPlaybackRate();
+      setupLockScreenMediaSession();
+      v.play().catch(() => {});
+      scheduleControlsAutoHide(3000);
+    };
+    return;
+  }
+
   const ytId = extractCleanYtId(cleanRaw);
   const isYT = Boolean(ytId) && (
     !cleanRaw.startsWith("http") ||
@@ -616,13 +640,8 @@ function startSkyPlayerMedia(isFailoverRetry = false) {
     _hls.on(Hls.Events.MEDIA_ATTACHED, () => _hls.loadSource(src));
     _hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
       showLoader(false);
-      if (data.levels && data.levels.length > 1) {
-        let bestIdx = 0, bestH = 0;
-        data.levels.forEach((lv, i) => {
-          const h = lv.height || 0;
-          if (h >= bestH) { bestH = h; bestIdx = i; }
-        });
-        _hls.currentLevel = bestIdx;
+      if (data.levels && data.levels.length > 0) {
+        _hls.currentLevel = pick720Or480HlsLevel(data.levels);
       }
       populateQualitySettings(data.levels || []);
       v.onloadedmetadata = () => {
@@ -643,11 +662,11 @@ function startSkyPlayerMedia(isFailoverRetry = false) {
           _failoverAttempted = true;
           _activeProxyIdx = (_activeProxyIdx + 1) % HLS_STREAM_PROXIES.length;
           _resumeSeekTime = getCurTime();
-          showGestureHud("🔄 Switching to Backup Stream Worker...", 1800);
+          showGestureHud("🔄 Cloud stream reconnect ho raha hai...", 1800);
           startSkyPlayerMedia(true);
         } else {
           showLoader(false);
-          _pToast("⚠️ Stream weak hai, quality switch karke try karein.", "warning");
+          _pToast("⚠️ Stream weak hai, 480p quality try karein.", "warning");
         }
       }
     });
@@ -667,33 +686,11 @@ function startSkyPlayerMedia(isFailoverRetry = false) {
 window.startSkyPlayerMedia = startSkyPlayerMedia;
 window.start = startSkyPlayerMedia;
 
-// =========================================================
-// 5. PRO OTT FEATURES (A-B LOOP, SCREENSHOT, AUDIO-ONLY, SLEEP, LOCK, AUTO-PLAY)
-// =========================================================
-window.cycleAbLoop = function() {
-  if (getDuration() <= 0) return;
-  const badge = document.getElementById("abLoopBadge");
-  const btn = document.getElementById("abLoopBtn");
-  const cur = getCurTime();
-  if (_abLoop.a === null) {
-    _abLoop.a = cur;
-    if (badge) { badge.textContent = `🔁 Point A Set: ${fmtPlayerTime(_abLoop.a)} (Tap again for B)`; badge.classList.remove("hidden"); }
-    if (btn) btn.classList.add("active-loop");
-    showGestureHud(`🔁 Loop Point A: ${fmtPlayerTime(_abLoop.a)}`);
-  } else if (_abLoop.b === null) {
-    if (cur <= _abLoop.a + 1) return _pToast("Point B, Point A ke baad hona chahiye.", "warning");
-    _abLoop.b = cur;
-    if (badge) badge.textContent = `🔁 Looping: ${fmtPlayerTime(_abLoop.a)} ➔ ${fmtPlayerTime(_abLoop.b)}`;
-    mediaSeek(_abLoop.a);
-    showGestureHud(`🔁 Loop Active (${fmtPlayerTime(_abLoop.a)} - ${fmtPlayerTime(_abLoop.b)})`, 1600);
-  } else {
-    resetAbLoop();
-    showGestureHud("🔁 A-B Loop Cleared");
-  }
-};
-
+// =========================================================================
+// 5. SCREENSHOT, SLEEP TIMER & AUTO-PLAY NEXT
+// =========================================================================
 window.captureBoardScreenshot = function() {
-  if (_isYtMode) return _pToast("YouTube HD mode mein phone ka screenshot use karein.", "info");
+  if (_isYtMode) return _pToast("Cloud HD video par phone ka screenshot use karein.", "info");
   const v = _v();
   if (!v || !v.videoWidth) return _pToast("Video load hone ke baad screenshot lein.", "warning");
   try {
@@ -710,13 +707,6 @@ window.captureBoardScreenshot = function() {
   }
 };
 
-window.toggleAudioOnlyMode = function() {
-  _isAudioOnly = !_isAudioOnly;
-  document.getElementById("audioOnlyBanner")?.classList.toggle("hidden", !_isAudioOnly);
-  setupLockScreenMediaSession();
-  showGestureHud(_isAudioOnly ? "🎧 Audio-Only Mode ON" : "🎬 Video Mode ON");
-};
-
 window.setPlayerSleepTimer = function(minsStr) {
   if (_sleepTimerId) clearTimeout(_sleepTimerId);
   const mins = parseInt(minsStr || "0", 10);
@@ -726,13 +716,6 @@ window.setPlayerSleepTimer = function(minsStr) {
     _pToast(`🌙 ${mins}m Sleep Timer complete — Paused.`, "info");
   }, mins * 60 * 1000);
   _pToast(`🌙 Sleep Timer set for ${mins} mins`, "success");
-};
-
-window.togglePlayerScreenLock = function(lock) {
-  _isScreenLocked = Boolean(lock);
-  document.getElementById("screenUnlockOverlay")?.classList.toggle("hidden", !_isScreenLocked);
-  _ctrlBar()?.classList.toggle("hidden-controls", _isScreenLocked);
-  showGestureHud(_isScreenLocked ? "🔒 Screen Locked" : "🔓 Screen Unlocked");
 };
 
 function triggerAutoPlayNextCountdown() {
@@ -781,19 +764,18 @@ window.cancelAutoPlayNext = function(hide = true) {
   if (hide) document.getElementById("autoPlayOverlay")?.classList.add("hidden");
 };
 
-// =========================================================
-// 6. QUALITY & SPEED SWITCHER + MERGED MP4 DOWNLOADER
-// =========================================================
+// =========================================================================
+// 6. STRICT 720p / 480p QUALITY MENU + IN-APP OFFLINE VIDEO SAVER (INDEXEDDB)
+// =========================================================================
 function populateQualitySettings(hlsLevels) {
   const qList = document.getElementById("qualityList");
   if (!qList) return;
+
+  // Vault YouTube videos strictly 720p / 480p
   if (_isYtMode) {
     const ytOpts = [
-      { q: "hd1080", lbl: "1080p HD" },
       { q: "hd720", lbl: "720p HD" },
-      { q: "large", lbl: "480p" },
-      { q: "medium", lbl: "360p" },
-      { q: "default", lbl: "Auto" }
+      { q: "large", lbl: "480p" }
     ];
     qList.innerHTML = ytOpts.map(o =>
       `<div class="q-option ${_savedYtQuality === o.q ? "active" : ""}" onclick="changeYtQuality('${o.q}', this)">${o.lbl}</div>`
@@ -803,7 +785,9 @@ function populateQualitySettings(hlsLevels) {
 
   const lec = (window.SKY && window.SKY.player && window.SKY.player.lec) || null;
   const serverQualsObj = (lec && lec.qualities) ? lec.qualities : {};
-  const serverKeys = Object.keys(serverQualsObj);
+  const allServerKeys = Object.keys(serverQualsObj);
+  const preferredKeys = allServerKeys.filter(k => k === "720p" || k === "480p");
+  const serverKeys = preferredKeys.length ? preferredKeys : allServerKeys;
 
   let html = "";
   if (serverKeys.length > 0) {
@@ -814,10 +798,13 @@ function populateQualitySettings(hlsLevels) {
       html += `<div class="q-option ${isAct ? "active" : ""}" onclick="switchServerQuality('${qKey.replace(/'/g, "")}', this)">${qKey}</div>`;
     });
   } else if (hlsLevels && hlsLevels.length > 1) {
-    html += `<div class="q-option" onclick="changeHlsLevel(-1, this)">Auto</div>`;
     const seen = new Set();
-    hlsLevels.forEach((lvl, idx) => {
-      const lbl = lvl.height ? `${lvl.height}p` : `${idx + 1}p`;
+    const restricted = hlsLevels
+      .map((lvl, idx) => ({ idx, h: Number(lvl.height || 0) }))
+      .filter(x => x.h === 720 || x.h === 480 || (x.h >= 440 && x.h <= 760));
+    const listToShow = restricted.length ? restricted : hlsLevels.map((lvl, idx) => ({ idx, h: Number(lvl.height || 0) }));
+    listToShow.forEach(({ idx, h }) => {
+      const lbl = h ? `${h}p` : `${idx + 1}p`;
       const isAct = _hls && _hls.currentLevel === idx;
       if (!seen.has(lbl)) {
         seen.add(lbl);
@@ -831,14 +818,13 @@ function populateQualitySettings(hlsLevels) {
 }
 
 window.changeYtQuality = function(q, el) {
-  _savedYtQuality = q || "hd1080";
-  localStorage.setItem("rwa_yt_quality", _savedYtQuality);
+  _savedYtQuality = (q === "large") ? "large" : "hd720";
+  localStorage.setItem("rwa_yt_quality_v2", _savedYtQuality);
   document.querySelectorAll("#qualityList .q-option").forEach(o => o.classList.remove("active"));
   el?.classList.add("active");
-  applyYtHdQuality(true);
+  applyYtLockedQuality(true);
   toggleSettingsMenu();
-  const mapLbl = { hd1080: "1080p HD", hd720: "720p HD", large: "480p", medium: "360p", default: "Auto" };
-  showGestureHud(`🎬 Quality: ${mapLbl[_savedYtQuality] || "HD"}`);
+  showGestureHud(`🎬 Quality: ${_savedYtQuality === "large" ? "480p" : "720p HD"}`);
   scheduleControlsAutoHide(2500);
 };
 
@@ -883,23 +869,75 @@ window.toggleSettingsMenu = function() {
   else scheduleControlsAutoHide(2500);
 };
 
-async function downloadMergedMp4() {
-  if (_isYtMode) return _pToast("YouTube HD mode mein streaming fast hai (MP4 download sirf HLS classes mein available hai).", "info");
+/**
+ * 100% IN-APP OFFLINE VIDEO SAVER (IndexedDB Blob Storage — Zero External Phone Downloads!)
+ */
+async function saveVideoOfflineInApp() {
+  if (_isDownloadingOffline) return _pToast("Offline download already chal raha hai...", "info");
+  const lec = (window.SKY && window.SKY.player && window.SKY.player.lec) || {};
+  const crs = (window.SKY && window.SKY.player && window.SKY.player.course) || {};
+  const lid = String(lec.lecture_id || Date.now());
+  const title = lec.title || "Class Video";
+
+  if (_isYtMode) {
+    return _pToast("Cloud HD video streaming only hai — offline save HLS/MP4 classes par available hai.", "info");
+  }
+
   const inp = _urlInput();
   const raw = inp ? unwrapOriginalPlayerUrl(inp.value.trim()) : "";
-  if (!isValidHttpUrl(raw) || !_hls || !_hls.levels || !_hls.levels.length) {
-    return _pToast("Video play hone ke baad download click karein.", "warning");
+  if (raw.startsWith("blob:")) {
+    return _pToast("✅ Yeh video pehle se Offline Downloads mein saved hai!", "success");
   }
 
   const box = document.getElementById("downloadBox");
   const text = document.getElementById("downloadText");
   const bar = document.getElementById("bar");
+
+  // Direct MP4 offline save
+  if (raw.includes(".mp4") && !raw.includes(".m3u8")) {
+    _isDownloadingOffline = true;
+    box?.classList.add("show");
+    if (bar) bar.style.width = "15%";
+    if (text) text.textContent = "App mein offline save ho raha hai...";
+    try {
+      let r = null;
+      try { r = await fetch(raw); } catch {}
+      if (!r || !r.ok) r = await fetch(getSegmentProxy() + encodeURIComponent(raw));
+      if (!r || !r.ok) throw new Error("Network error");
+      const blob = await r.blob();
+      if (bar) bar.style.width = "90%";
+      await window.rwaIdbSet(`offline_vid_blob_${lid}`, blob);
+      if (typeof window.onSkyOfflineVideoSaved === "function") {
+        window.onSkyOfflineVideoSaved({
+          id: lid, title, courseName: crs.course_name || "",
+          sizeMb: (blob.size / (1024 * 1024)).toFixed(1),
+          savedAt: new Date().toLocaleDateString("en-IN")
+        });
+      }
+      if (bar) bar.style.width = "100%";
+      if (text) text.textContent = "✅ Offline Saved in App Downloads!";
+      _pToast("📥 Video app ke Downloads tab mein offline save ho gaya!", "success");
+      setTimeout(() => box?.classList.remove("show"), 3000);
+    } catch (e) {
+      if (text) text.textContent = "⚠️ Offline save failed: " + e.message;
+    } finally {
+      _isDownloadingOffline = false;
+    }
+    return;
+  }
+
+  // HLS Segments merged into In-App Offline Blob
+  if (!isValidHttpUrl(raw) || !_hls || !_hls.levels || !_hls.levels.length) {
+    return _pToast("Video play hone ke baad download icon dabayein.", "warning");
+  }
+
+  _isDownloadingOffline = true;
   box?.classList.add("show");
   if (bar) bar.style.width = "2%";
-  if (text) text.textContent = "Preparing video segments...";
+  if (text) text.textContent = "Offline save tayyar ho raha hai...";
 
   try {
-    const levelIndex = _hls.currentLevel >= 0 ? _hls.currentLevel : 0;
+    const levelIndex = _hls.currentLevel >= 0 ? _hls.currentLevel : pick720Or480HlsLevel(_hls.levels);
     const fragments = _hls.levels[levelIndex].details.fragments;
     const downloadedBuffers = [];
     const total = fragments.length;
@@ -917,43 +955,47 @@ async function downloadMergedMp4() {
     }
 
     for (let i = 0; i < total; i++) {
-      if (text) text.textContent = `Downloading: ${i + 1} / ${total} (${Math.round(((i + 1) / total) * 100)}%)`;
+      const pct = Math.round(((i + 1) / total) * 100);
+      if (text) text.textContent = `App mein offline save ho raha hai: ${pct}% (${i + 1}/${total})`;
       let su = fragments[i].url;
       if (!su.includes("workers.dev")) {
         if (tokenStr && !su.includes("edge-cache-token=")) su += (su.includes("?") ? "&" : "?") + tokenStr;
         su = getSegmentProxy() + encodeURIComponent(su);
       }
       const sr = await fetch(su);
-      if (!sr.ok) throw new Error(`Segment ${i + 1}`);
+      if (!sr.ok) throw new Error(`Part ${i + 1}`);
       downloadedBuffers.push(await sr.arrayBuffer());
-      if (bar) bar.style.width = Math.round(((i + 1) / total) * 100) + "%";
+      if (bar) bar.style.width = `${pct}%`;
     }
 
     const blob = new Blob(downloadedBuffers, { type: "video/mp4" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `RWA_Class_${Math.floor(Math.random() * 10000)}.mp4`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    if (text) text.textContent = "✅ Download Complete!";
-    setTimeout(() => box?.classList.remove("show"), 4000);
+    await window.rwaIdbSet(`offline_vid_blob_${lid}`, blob);
+    if (typeof window.onSkyOfflineVideoSaved === "function") {
+      window.onSkyOfflineVideoSaved({
+        id: lid, title, courseName: crs.course_name || "",
+        sizeMb: (blob.size / (1024 * 1024)).toFixed(1),
+        savedAt: new Date().toLocaleDateString("en-IN")
+      });
+    }
+    if (text) text.textContent = "✅ Offline Saved in App Downloads!";
+    _pToast("📥 Video offline save ho gaya! Downloads → Videos se bina net dekhein.", "success");
+    setTimeout(() => box?.classList.remove("show"), 3500);
   } catch (e) {
-    if (text) text.textContent = "⚠️ Download error: " + e.message;
+    if (text) text.textContent = "⚠️ Offline save error: " + e.message;
+  } finally {
+    _isDownloadingOffline = false;
   }
 }
 
-// =========================================================
+// =========================================================================
 // 7. GESTURES, KEYBOARD SHORTCUTS & MEDIA EVENT BINDINGS
-// =========================================================
+// =========================================================================
 function handleUnifiedTimeTick() {
   const cur = getCurTime(), d = getDuration();
   const seekEl = document.getElementById("seek");
   const timeEl = document.getElementById("time");
   if (d > 0 && seekEl) seekEl.value = (cur / d) * 1000;
   if (timeEl) timeEl.textContent = `${fmtPlayerTime(cur)} / ${fmtPlayerTime(d)}`;
-
-  if (_abLoop.a !== null && _abLoop.b !== null && cur >= _abLoop.b) mediaSeek(_abLoop.a);
 
   const now = Date.now();
   if (!isPaused() && _lastWatchTickTs > 0) {
@@ -1020,7 +1062,7 @@ function handleUnifiedTimeTick() {
       scheduleControlsAutoHide(3000);
     };
   }
-  document.getElementById("download")?.addEventListener("click", downloadMergedMp4);
+  document.getElementById("download")?.addEventListener("click", saveVideoOfflineInApp);
   document.getElementById("pip")?.addEventListener("click", async () => {
     if (_isYtMode || !v) return;
     try {
@@ -1063,7 +1105,6 @@ function handleUnifiedTimeTick() {
     };
   }
 
-  // Unified Touch & Mouse Gestures (Works on both YouTube Anti-Leak & HLS)
   if (!screen) return;
   let lastTapTime = 0, singleTapTimer = null, holdTimer = null;
   let touchStartX = 0, touchStartY = 0, touchStartVol = 1, touchStartBright = 1, swipeMode = null;
@@ -1076,7 +1117,7 @@ function handleUnifiedTimeTick() {
     el._t = setTimeout(() => el.classList.add("hidden"), 550);
   }
   function startHold2x() {
-    if (_isScreenLocked || isPaused()) return;
+    if (isPaused()) return;
     _normalSpeedBeforeHold = getSavedPlaybackRate();
     mediaSetRate(2.0);
     _holdSpeedActive = true;
@@ -1093,7 +1134,7 @@ function handleUnifiedTimeTick() {
   }
 
   screen.addEventListener("touchstart", (e) => {
-    if (_isScreenLocked || isIgnoredGestureTarget(e.target)) return;
+    if (isIgnoredGestureTarget(e.target)) return;
     const t = e.touches[0];
     touchStartX = t.clientX; touchStartY = t.clientY;
     touchStartVol = v ? v.volume : 1;
@@ -1103,7 +1144,7 @@ function handleUnifiedTimeTick() {
   }, { passive: true });
 
   screen.addEventListener("touchmove", (e) => {
-    if (_isScreenLocked || !e.touches[0]) return;
+    if (!e.touches[0]) return;
     const dx = e.touches[0].clientX - touchStartX;
     const dy = touchStartY - e.touches[0].clientY;
     if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) {
@@ -1129,13 +1170,13 @@ function handleUnifiedTimeTick() {
 
   screen.addEventListener("touchend", () => { clearTimeout(holdTimer); endHold2x(); });
   screen.addEventListener("mousedown", (e) => {
-    if (_isScreenLocked || isIgnoredGestureTarget(e.target)) return;
+    if (isIgnoredGestureTarget(e.target)) return;
     holdTimer = setTimeout(startHold2x, 500);
   });
   window.addEventListener("mouseup", () => { clearTimeout(holdTimer); endHold2x(); });
 
   screen.addEventListener("click", (e) => {
-    if (_isScreenLocked || isIgnoredGestureTarget(e.target)) return;
+    if (isIgnoredGestureTarget(e.target)) return;
     if (swipeMode) { swipeMode = null; return; }
     const now = Date.now();
     const rect = screen.getBoundingClientRect();
@@ -1157,7 +1198,6 @@ function handleUnifiedTimeTick() {
     }, 280);
   });
 
-  // Keyboard Shortcuts while Player Overlay is open
   document.addEventListener("keydown", (e) => {
     if (!document.getElementById("skyPlayerOverlay")?.classList.contains("show")) return;
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
