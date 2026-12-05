@@ -1,13 +1,12 @@
 // =========================================================================
 // RAJ PROJECT — ULTRA-PRO TCS CBT ENGINE | FILE 3/4: sky-tcs.js
-// Exact tcs-engine.js Engine Merged With RWA Sky Portal:
-//  - 3-Layer Loader: Live (Multi-Worker 502 Cooldown) + Cloud Vault
-//    (pdfsownlaoder.onrender.com + bp_rwa_sky Multi-MongoDB) + Local IDB Cache
-//  - Fixed + Optional Subject Selection + Sectional & Overall Timing
-//  - Pause/Resume (15s Auto-Save) + Strict Real-Exam Mode (5m Beep / 3-Tab Auto-Submit)
-//  - Smart HTML/Math Normalizer (KOKILA, MathML, KaTeX, MathJax, Hindi-Eng)
-//  - 4-Colour Time-Heatmap, Category Cut-Off, All-India Leaderboard,
-//    Time-Trap Detector, Wrong-Only Re-Test, Print PDF & Branded Scorecard PNG
+// Permanent Fixes:
+//  - Bulletproof Section Name Resolver (Auto __NEXT_DATA__ + buildId Refresh
+//    + Multi-Key Vault Parser + Smart Subject Fallback — Zero "Section 209" Bug!)
+//  - Fresh Link Fetching + Local IDB Offline Resilience + Multi-Worker 502 Cooldown
+//  - Clean "Cloud" Labels & Polished Server-Connecting Loader
+//  - Full TCS CBT: Optional Subjects, Sectional Timing, Pause/Resume, Strict Mode,
+//    Night Exam, 4-Colour Heatmap, Cut-Off, All-India Leaderboard & PNG Scorecard
 // =========================================================================
 
 let SKY_NEXT_BUILD_ID = localStorage.getItem("rwa_next_build_id") || "TDvVxPHlB8LGPavKJeaEV";
@@ -128,8 +127,69 @@ function playSubtleBeep() {
   } catch {}
 }
 
+function isGenericSectionName(name) {
+  const s = String(name || "").trim();
+  return !s || /^(section|part|subject)\s*#?\s*\d+$/i.test(s) || /^\d+$/.test(s);
+}
+
+/**
+ * Smart Content-Based Subject Classifier (Last-resort safety net ONLY if upstream
+ * section titles are missing — guarantees users never see raw "Section 209 / 213"!)
+ */
+function inferSubjectNameFromQuestions(questions, usedNamesSet) {
+  const sample = (questions || []).slice(0, 12).map(q =>
+    stripPlainText(`${q.question || q.question_text || ""} ${q.option_1 || ""} ${q.option_2 || ""}`)
+  ).join(" ");
+  const low = sample.toLowerCase();
+
+  let hindiChars = 0, latinChars = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const c = sample.charCodeAt(i);
+    if (c >= 0x0900 && c <= 0x097F) hindiChars++;
+    else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) latinChars++;
+  }
+
+  const pickUnique = (label) => {
+    if (!usedNamesSet.has(label.toLowerCase())) {
+      usedNamesSet.add(label.toLowerCase());
+      return label;
+    }
+    return label;
+  };
+
+  // Pure English Language section
+  if (/(synonym|antonym|idiom|one word|misspelt|grammatical error|fill in the blank|select the most appropriate|passive voice|indirect speech|cloze)/i.test(low) && hindiChars < latinChars * 0.2) {
+    return pickUnique("English");
+  }
+  // Pure Hindi Language section
+  if (/(विलोम|पर्यायवाची|मुहावरा|लोकोक्ति|वर्तनी|अनेकार्थी|वाक्यांश|रिक्त स्थान|तत्सम|तद्भव|संधि|समास|शुद्ध वाक्य|गद्यांश)/.test(sample) && latinChars < hindiChars * 0.25) {
+    return pickUnique("Hindi");
+  }
+  // Computer
+  if (/(ms excel|ms word|ctrl\+|shortcut key|cpu|ram|rom|operating system|ip address|http|compiler|database|keyboard|motherboard)/i.test(low)) {
+    return pickUnique("Computer");
+  }
+  // Reasoning
+  if (/(coding|coded as|mirror image|water image|syllogism|blood relation|seating arrangement|next term in the series|odd one out|venn diagram|dice|statement.*conclusion|कथन.*निष्कर्ष|दर्पण प्रतिबिंब|कोड भाषा|श्रृंखला)/i.test(low)) {
+    return pickUnique("Reasoning");
+  }
+  // Mathematics
+  if (/(ratio|proportion|compound interest|simple interest|profit|loss|discount|average|lcm|hcf|trigonometry|cylinder|sphere|speed.*train|work.*days|percentage|अनुपात|चक्रवृद्धि ब्याज|साधारण ब्याज|लाभ|हानि|औसत|प्रतिशत|क्षेत्रफल|आयतन)/i.test(low)) {
+    return pickUnique("Mathematics");
+  }
+  // General Awareness / GK
+  if (/(constitution|article|अनुच्छेद|संविधान|river|नदी|battle of|युद्ध|ministry|capital of|राजधानी|vitamin|विटामिन|planet|ग्रह|award|पुरस्कार|governor|राष्ट्रपति|प्रधानमंत्री|dance|नृत्य|festival)/i.test(low)) {
+    return pickUnique("General Awareness");
+  }
+  // Pure language fallback by script ratio
+  if (hindiChars > 80 && latinChars < 20) return pickUnique("Hindi");
+  if (latinChars > 80 && hindiChars < 10) return pickUnique("English");
+
+  return "";
+}
+
 // =========================================================================
-// 1. SMART QUESTION, MATH & OPTION HTML NORMALIZER (EXACT tcs-engine.js)
+// 1. SMART QUESTION, MATH & OPTION HTML NORMALIZER
 // =========================================================================
 function cleanQuestionHtml(rawHtml, isOption = false) {
   if (!rawHtml) return "";
@@ -305,7 +365,7 @@ window.flushSkyOfflineSubmitQueue = async function() {
     } catch { rem.push(item); }
   }
   try { localStorage.setItem(SKY_OFFLINE_SUBMIT_QUEUE_KEY, JSON.stringify(rem)); } catch {}
-  if (okCnt > 0) _tcsToast(`☁️ ${okCnt} offline score(s) synced to Leaderboard!`, "success");
+  if (okCnt > 0) _tcsToast(`☁️ ${okCnt} offline score(s) synced!`, "success");
 };
 window.addEventListener("online", () => setTimeout(() => window.flushSkyOfflineSubmitQueue(), 1500));
 
@@ -350,7 +410,7 @@ window.saveAndExitForResume = function() { savePausedTestState(); window.closeTc
 window.discardAndCloseTest = function() { clearPausedTestState(); window.closeTcsActionModal(); window.exitCbtTest(); };
 
 // =========================================================================
-// 3. 3-LAYER TEST FETCHER (LIVE MULTI-WORKER + CLOUD VAULT + IDB EDGE CACHE)
+// 3. BULLETPROOF SECTION & QUESTION FETCHER (AUTO __NEXT_DATA__ + CLOUD + IDB)
 // =========================================================================
 function getSkyUserAuthForTerms() {
   const u = (window.SKY && window.SKY.user) || null;
@@ -365,17 +425,19 @@ function getSkyUserAuthForTerms() {
   return { token: tok, userId: uid, baseUrl, cookieString };
 }
 
+function buildTermsWorkerUrl(workerBase, targetUrl, u) {
+  const isPrimary = workerBase.includes("test.src22420");
+  return isPrimary
+    ? `${workerBase}${encodeURIComponent(targetUrl)}&cookie=${encodeURIComponent(u.cookieString)}&token=${encodeURIComponent(u.token)}&uid=${encodeURIComponent(u.userId)}&base_url=${encodeURIComponent(u.baseUrl)}`
+    : `${workerBase}${encodeURIComponent(targetUrl)}`;
+}
+
 async function fetchTermsViaMultiWorker(targetUrl) {
   const u = getSkyUserAuthForTerms();
   for (const workerBase of SKY_TERMS_WORKERS) {
     if (Date.now() < (_skyWorkerDownUntil[workerBase] || 0)) continue;
     try {
-      const isPrimary = workerBase.includes("test.src22420");
-      const workerUrl = isPrimary
-        ? `${workerBase}${encodeURIComponent(targetUrl)}&cookie=${encodeURIComponent(u.cookieString)}&token=${encodeURIComponent(u.token)}&uid=${encodeURIComponent(u.userId)}&base_url=${encodeURIComponent(u.baseUrl)}`
-        : `${workerBase}${encodeURIComponent(targetUrl)}`;
-
-      const res = await fetch(workerUrl, { cache: "no-store" });
+      const res = await fetch(buildTermsWorkerUrl(workerBase, targetUrl, u), { cache: "no-store" });
       if (res.status >= 500) {
         _skyWorkerDownUntil[workerBase] = Date.now() + 120000;
         continue;
@@ -394,31 +456,67 @@ async function fetchTermsViaMultiWorker(targetUrl) {
   return null;
 }
 
-async function fetchRwaNextTermsData(t) {
-  const testId = t.id || t.test_id;
-  if (!testId) return null;
-  const uniqueSeriesIds = [...new Set([t.seriesId, t.series_id, t.test_series_id, window.SKY && window.SKY.testNav && window.SKY.testNav.series && window.SKY.testNav.series.series_id].filter(Boolean).map(s => String(s).trim()))];
-  for (const tsId of uniqueSeriesIds) {
-    let data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${SKY_NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/terms.json?id=${tsId}&testId=${testId}`);
-    if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections)) return data;
-    data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${SKY_NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/attempt.json?id=${tsId}&testId=${testId}`);
-    if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections)) return data;
+/**
+ * Permanent Fix for stale Next.js buildId:
+ * Fetches the HTML page directly via Worker and parses <script id="__NEXT_DATA__">
+ * which ALWAYS has the live buildId + real testSections names!
+ */
+async function fetchNextDataFromHtmlPage(tsId, testId) {
+  const u = getSkyUserAuthForTerms();
+  const htmlUrl = `https://rojgarwithankit.co.in/test-series/${tsId}/test-ssc/${testId}/terms`;
+  for (const workerBase of SKY_TERMS_WORKERS) {
+    if (Date.now() < (_skyWorkerDownUntil[workerBase] || 0)) continue;
+    try {
+      const res = await fetch(buildTermsWorkerUrl(workerBase, htmlUrl, u), { cache: "no-store" });
+      if (res.status >= 500) { _skyWorkerDownUntil[workerBase] = Date.now() + 120000; continue; }
+      if (!res.ok) continue;
+      const html = await res.text();
+      const m = html.match(/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+      if (m && m[1]) {
+        const parsed = JSON.parse(m[1]);
+        if (parsed && parsed.buildId && parsed.buildId !== SKY_NEXT_BUILD_ID) {
+          SKY_NEXT_BUILD_ID = parsed.buildId;
+          localStorage.setItem("rwa_next_build_id", SKY_NEXT_BUILD_ID);
+        }
+        if (parsed && parsed.props && parsed.props.pageProps) {
+          return { buildId: parsed.buildId, pageProps: parsed.props.pageProps };
+        }
+      }
+    } catch {}
   }
   return null;
 }
 
-async function fetchTestFromBothCloudVaults(testId) {
+async function fetchRwaNextTermsData(t) {
+  const testId = t.id || t.test_id;
   if (!testId) return null;
-  // 1. Primary Cloud Vault: pdfsownlaoder.onrender.com (exact app.js Vault via rwaSecureFetch)
+  const uniqueSeriesIds = [...new Set([
+    t.seriesId, t.series_id, t.test_series_id,
+    window.SKY && window.SKY.testNav && window.SKY.testNav.series && window.SKY.testNav.series.series_id
+  ].filter(Boolean).map(s => String(s).trim()))];
+
+  for (const tsId of uniqueSeriesIds) {
+    let data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${SKY_NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/terms.json?id=${tsId}&testId=${testId}`);
+    if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections || data.pageProps.test_sections)) return data;
+
+    data = await fetchTermsViaMultiWorker(`https://rojgarwithankit.co.in/_next/data/${SKY_NEXT_BUILD_ID}/test-series/${tsId}/test-ssc/${testId}/attempt.json?id=${tsId}&testId=${testId}`);
+    if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections || data.pageProps.test_sections)) return data;
+
+    // Fallback: extract fresh __NEXT_DATA__ directly from HTML (auto-recovers any Next.js buildId change!)
+    data = await fetchNextDataFromHtmlPage(tsId, testId);
+    if (data && data.pageProps && (data.pageProps.test || data.pageProps.testSections || data.pageProps.test_sections)) return data;
+  }
+  return null;
+}
+
+async function fetchTestFromCloud(testId) {
+  if (!testId) return null;
   if (typeof window.rwaSecureFetch === "function") {
     try {
       const res = await window.rwaSecureFetch(`${SKY_VAULT_BACKEND_BASE}/api/vault/test/${encodeURIComponent(testId)}`);
-      if (res.ok && res.data && res.data.status === "success" && res.data.test_data) {
-        return res.data.test_data;
-      }
+      if (res.ok && res.data && res.data.status === "success" && res.data.test_data) return res.data.test_data;
     } catch {}
   }
-  // 2. Secondary Vault: bp_rwa_sky.py Multi-MongoDB Vault
   if (typeof window.skyApi === "function" && window.SKY && window.SKY.slug) {
     try {
       const vRes = await window.skyApi(`/api/v1/sky/${window.SKY.slug}/vault-test-data/${encodeURIComponent(testId)}`);
@@ -441,54 +539,89 @@ function saveTestToLocalIdbBg(t, loadedQuestions, orderedServerSections, exactTe
   }
 }
 
+function registerSectionObjectsIntoMaps(rawSectionsArray, orderedServerSections, externalSecMap, loadedQuestionsOut = null) {
+  if (!rawSectionsArray) return;
+  let arr = rawSectionsArray;
+  if (typeof arr === "string") {
+    try { arr = JSON.parse(arr); } catch { arr = []; }
+  }
+  if (!Array.isArray(arr)) return;
+
+  arr.forEach((sec, idx) => {
+    if (!sec || typeof sec !== "object") return;
+    const sidPrimary = String(sec.section_id || sec.secId || sec.id || sec.subjectid || sec.subject_id || (idx + 1)).trim();
+    const sidSecondary = String(sec.id || sec.section_id || sec.secId || (idx + 1)).trim();
+    const rawName = String(
+      sec.section_title || sec.section_name || sec.name || sec.title || sec.part_title || sec.subject_name || sec.sectionTitle || sec.sectionName || ""
+    ).trim();
+    const secTitle = rawName || `Section ${sidPrimary}`;
+    const secInfo = {
+      secId: sidPrimary,
+      name: secTitle,
+      partTitle: String(sec.part_title || sec.partTitle || "").trim(),
+      rawIsOptional: String(sec.is_optional || sec.rawIsOptional || "0") === "1" || sec.rawIsOptional === true || sec.isOptional === true,
+      fixedTiming: parseFloat(sec.fixed_timing || sec.fixedTiming || 0) || 0,
+      cutoffScore: parseFloat(sec.cutoff_score || sec.cutoffScore || 0) || 0,
+      numberOfQuestions: parseInt(sec.numberOfQuestions || sec.no_of_questions || 0) || 0,
+      maximumMarks: parseFloat(sec.maximumMarks || sec.max_marks || sec.maximumMarks || 0) || 0,
+      optGroup: sec.optional_group || sec.optGroup || "A",
+      orderIndex: typeof sec.orderIndex === "number" ? sec.orderIndex : orderedServerSections.length
+    };
+
+    const existingIdx = orderedServerSections.findIndex(x => String(x.secId) === sidPrimary);
+    if (existingIdx < 0) {
+      orderedServerSections.push(secInfo);
+    } else if (isGenericSectionName(orderedServerSections[existingIdx].name) && !isGenericSectionName(secTitle)) {
+      orderedServerSections[existingIdx] = { ...orderedServerSections[existingIdx], ...secInfo };
+    }
+
+    if (!externalSecMap[sidPrimary] || (isGenericSectionName(externalSecMap[sidPrimary].name) && !isGenericSectionName(secTitle))) {
+      externalSecMap[sidPrimary] = secInfo;
+    }
+    if (!externalSecMap[sidSecondary] || (isGenericSectionName(externalSecMap[sidSecondary].name) && !isGenericSectionName(secTitle))) {
+      externalSecMap[sidSecondary] = secInfo;
+    }
+
+    if (loadedQuestionsOut && Array.isArray(sec.questions) && sec.questions.length > 0) {
+      sec.questions.forEach(q => loadedQuestionsOut.push({ ...q, section_id: sidPrimary, section_name: secTitle }));
+    }
+  });
+}
+
 async function fetchQuestionsAndSectionsForMeta(t) {
   let exactTestMeta = null, pagePropsObj = null, loadedQuestions = [], externalSecMap = {}, orderedServerSections = [];
 
-  // Layer 1 & 2 in parallel: Cloud Vault (read-only) + Live Terms
+  // Layer 0: Sections attached directly on test card metadata (if any)
+  registerSectionObjectsIntoMaps(t.testSections || t.test_sections || t.sections, orderedServerSections, externalSecMap);
+
+  // Layer 1 & 2 in parallel: Cloud + Live Terms (with auto __NEXT_DATA__ recovery!)
   const [vaultDoc, rawJsonData] = await Promise.all([
-    fetchTestFromBothCloudVaults(t.id),
+    fetchTestFromCloud(t.id),
     fetchRwaNextTermsData(t)
   ]);
 
   if (rawJsonData && rawJsonData.pageProps) {
     pagePropsObj = rawJsonData.pageProps;
     exactTestMeta = pagePropsObj.test || {};
-    const rawSectionsArray =
-      (Array.isArray(pagePropsObj.testSections) && pagePropsObj.testSections) ||
-      (Array.isArray(pagePropsObj.test_sections) && pagePropsObj.test_sections) ||
-      (Array.isArray(exactTestMeta.testSections) && exactTestMeta.testSections) ||
-      (Array.isArray(exactTestMeta.test_sections) && exactTestMeta.test_sections) || [];
-
-    rawSectionsArray.forEach((sec, idx) => {
-      const sidPrimary = String(sec.section_id || sec.id || sec.subjectid || (idx + 1)).trim();
-      const sidSecondary = String(sec.id || sec.section_id || (idx + 1)).trim();
-      const secTitle = String(sec.section_title || sec.section_name || sec.title || sec.part_title || `Section ${sidPrimary}`).trim();
-      const secInfo = {
-        secId: sidPrimary, name: secTitle, partTitle: String(sec.part_title || "").trim(),
-        rawIsOptional: String(sec.is_optional || "0") === "1", fixedTiming: parseFloat(sec.fixed_timing || 0) || 0,
-        cutoffScore: parseFloat(sec.cutoff_score || 0) || 0, numberOfQuestions: parseInt(sec.numberOfQuestions || sec.no_of_questions || 0) || 0,
-        maximumMarks: parseFloat(sec.maximumMarks || sec.max_marks || 0) || 0, optGroup: sec.optional_group || "A", orderIndex: idx
-      };
-      orderedServerSections.push(secInfo);
-      externalSecMap[sidPrimary] = secInfo;
-      externalSecMap[sidSecondary] = secInfo;
-      if (Array.isArray(sec.questions) && sec.questions.length > 0) {
-        sec.questions.forEach(q => loadedQuestions.push({ ...q, section_id: sidPrimary, section_name: secTitle }));
-      }
-    });
+    const rawSecs =
+      (Array.isArray(pagePropsObj.testSections) && pagePropsObj.testSections.length && pagePropsObj.testSections) ||
+      (Array.isArray(pagePropsObj.test_sections) && pagePropsObj.test_sections.length && pagePropsObj.test_sections) ||
+      (Array.isArray(exactTestMeta.testSections) && exactTestMeta.testSections.length && exactTestMeta.testSections) ||
+      (Array.isArray(exactTestMeta.test_sections) && exactTestMeta.test_sections.length && exactTestMeta.test_sections) ||
+      exactTestMeta.sections || [];
+    registerSectionObjectsIntoMaps(rawSecs, orderedServerSections, externalSecMap, loadedQuestions);
   }
 
-  // If live terms failed (502 / deleted) but Cloud Vault has sections -> use Vault sections
-  if (orderedServerSections.length === 0 && vaultDoc && Array.isArray(vaultDoc.sections) && vaultDoc.sections.length > 0) {
+  // Merge Cloud sections (fills in any missing section names!)
+  if (vaultDoc) {
     exactTestMeta = { ...(vaultDoc.terms_meta || {}), ...(exactTestMeta || {}) };
-    vaultDoc.sections.forEach((sec, idx) => {
-      const sid = String(sec.secId || sec.section_id || (idx + 1));
-      const secInfo = { ...sec, secId: sid, orderIndex: typeof sec.orderIndex === "number" ? sec.orderIndex : idx };
-      orderedServerSections.push(secInfo);
-      externalSecMap[sid] = secInfo;
-    });
+    registerSectionObjectsIntoMaps(vaultDoc.sections, orderedServerSections, externalSecMap);
+    if (vaultDoc.terms_meta) {
+      registerSectionObjectsIntoMaps(vaultDoc.terms_meta.testSections || vaultDoc.terms_meta.test_sections || vaultDoc.terms_meta.sections, orderedServerSections, externalSecMap);
+    }
   }
 
+  // Fresh fetch of live test_questions_url
   const rawQField = (exactTestMeta && (exactTestMeta.test_questions_url || exactTestMeta.test_questions_url_2)) || t.test_questions_url || t.questions_url || "";
   const qUrlToFetch = (typeof window.decryptAppX === "function" && rawQField && !String(rawQField).startsWith("http"))
     ? (window.decryptAppX(rawQField) || rawQField)
@@ -509,18 +642,13 @@ async function fetchQuestionsAndSectionsForMeta(t) {
     loadedQuestions = vaultDoc.questions;
     exactTestMeta = exactTestMeta || vaultDoc.terms_meta || {};
     saveTestToLocalIdbBg(t, loadedQuestions, orderedServerSections, exactTestMeta);
-    _tcsToast("☁️ Loaded from Cloud Backup Vault!", "success");
   } else if (typeof window.rwaIdbGet === "function") {
     const localDoc = await window.rwaIdbGet(`vault_local_test_${t.id}`);
     if (localDoc && Array.isArray(localDoc.questions) && localDoc.questions.length > 0) {
       loadedQuestions = localDoc.questions;
       exactTestMeta = exactTestMeta || localDoc.terms_meta || {};
-      (localDoc.sections || []).forEach((s, i) => {
-        const sid = String(s.secId || (i + 1));
-        orderedServerSections.push(s);
-        externalSecMap[sid] = s;
-      });
-      _tcsToast("💾 Loaded from Device Offline Cache!", "info");
+      registerSectionObjectsIntoMaps(localDoc.sections, orderedServerSections, externalSecMap);
+      _tcsToast("📴 Loaded from Offline Cache!", "info");
     }
   }
 
@@ -528,7 +656,7 @@ async function fetchQuestionsAndSectionsForMeta(t) {
 }
 
 // =========================================================================
-// 4. LAUNCH REGULAR (LIVE + VAULT) & CUSTOM MOCK TESTS
+// 4. LAUNCH REGULAR & CUSTOM MOCK TESTS
 // =========================================================================
 function _openTcsOverlayToStep(stepId) {
   document.getElementById("skyCbtOverlay")?.classList.add("show");
@@ -590,11 +718,16 @@ window.launchSkyTcsExam = async function(testObj) {
 
   _openTcsOverlayToStep("start-screen");
   document.getElementById("tcs-start-title").textContent = testObj.title || `Mock Test #${tid}`;
-  document.getElementById("subjects-selection-container").innerHTML = `<div style="text-align:center; padding:22px; font-weight:800; color:#1a237e;">🔄 Loading Test (Live + Cloud Vault)...</div>`;
+  document.getElementById("subjects-selection-container").innerHTML = `
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:26px 14px;gap:10px;text-align:center;">
+      <div class="sky-loader-ring"></div>
+      <div style="font-weight:900;font-size:13.5px;color:#1e3a8a;">Server se connect ho raha hai...</div>
+      <div style="font-weight:700;font-size:11.5px;color:#64748b;">Test subjects & questions load ho rahe hain, kripya pratiksha karein</div>
+    </div>`;
   const statsBox = document.querySelector("#start-screen .stats-box");
   if (statsBox) statsBox.style.display = "none";
   const startBtn = document.getElementById("tcs-start-btn");
-  if (startBtn) { startBtn.disabled = true; startBtn.textContent = "Loading..."; }
+  if (startBtn) { startBtn.disabled = true; startBtn.textContent = "Connecting to Server..."; }
   document.getElementById("tcs-resume-banner-box")?.remove();
 
   const { loadedQuestions, externalSecMap, orderedServerSections, exactTestMeta, pagePropsObj } = await fetchQuestionsAndSectionsForMeta(tcsState.testMeta);
@@ -602,7 +735,7 @@ window.launchSkyTcsExam = async function(testObj) {
   tcsState.pagePropsMeta = pagePropsObj || null;
 
   if (!tcsState.rawAllQuestions.length) {
-    document.getElementById("subjects-selection-container").innerHTML = `<div style="text-align:center; padding:18px; font-weight:700; color:#e53935;">⚠️ Is test ka data live server aur cloud vault dono mein nahi mila. Kripya retry karein.</div>`;
+    document.getElementById("subjects-selection-container").innerHTML = `<div style="text-align:center; padding:18px; font-weight:700; color:#e53935;">⚠️ Test data abhi load nahi ho paya. Kripya Retry dabayein.</div>`;
     if (startBtn) { startBtn.disabled = false; startBtn.textContent = "🔄 Retry"; startBtn.onclick = () => window.launchSkyTcsExam(testObj); }
     return;
   }
@@ -630,23 +763,43 @@ function prepareAllSectionsAndRenderStart(externalSecMap = {}, orderedServerSect
     const secId = String(q.section_id || q.part_id || q.subject_id || "1").trim();
     const ext = externalSecMap[secId];
     const canonicalSecId = ext ? String(ext.secId) : secId;
+    const qLevelName = String(q.section_name || q.section_title || q.subject_name || q.part_title || q.subject || "").trim();
+
     if (!groupMap.has(canonicalSecId)) {
-      const nm = (ext && ext.name) || q.section_name || q.section_title || q.subject_name || q.part_title || q.subject || `Section ${canonicalSecId}`;
+      const nm = (ext && !isGenericSectionName(ext.name) ? ext.name : "") || qLevelName || (ext && ext.name) || `Section ${canonicalSecId}`;
       groupMap.set(canonicalSecId, { secId: canonicalSecId, name: String(nm).trim(), secMeta: ext || null, questions: [] });
+    } else if (isGenericSectionName(groupMap.get(canonicalSecId).name) && !isGenericSectionName(qLevelName)) {
+      groupMap.get(canonicalSecId).name = qLevelName;
     }
     groupMap.get(canonicalSecId).questions.push({ ...q, rawIndex: idx });
   });
 
   const parsedSections = [];
+  const usedInferredNames = new Set();
   let orderCounter = 0;
+
+  // Record already known non-generic names first
+  groupMap.forEach(secObj => {
+    if (!isGenericSectionName(secObj.name)) usedInferredNames.add(secObj.name.toLowerCase());
+  });
+
   groupMap.forEach((secObj, secId) => {
     if (!secObj.questions.length) return;
     const ext = secObj.secMeta || externalSecMap[secId] || {};
+    let finalName = secObj.name;
+
+    // Guarantee real subject name instead of raw "Section 209 / 213"
+    if (isGenericSectionName(finalName)) {
+      const guessed = inferSubjectNameFromQuestions(secObj.questions, usedInferredNames);
+      if (guessed) finalName = guessed;
+      else finalName = `Part ${orderCounter + 1}`;
+    }
+
     let secMarks = 0;
     secObj.questions.forEach(q => { secMarks += parseFloat(q.positive_marks || 0) || 0; });
     const rawIsOpt = Boolean(ext.rawIsOptional) || secObj.questions.some(q => String(q.is_optional || q.optional || "0") === "1");
     parsedSections.push({
-      secId, name: secObj.name, questions: secObj.questions, rawIsOptional: rawIsOpt, isOptional: false,
+      secId, name: finalName, questions: secObj.questions, rawIsOptional: rawIsOpt, isOptional: false,
       fixedTiming: parseFloat(ext.fixedTiming || 0) || 0, numberOfQuestions: ext.numberOfQuestions || secObj.questions.length,
       maximumMarks: ext.maximumMarks || secMarks || 0, cutoffScore: ext.cutoffScore || 0, optGroup: ext.optGroup || "A",
       orderIndex: typeof ext.orderIndex === "number" ? ext.orderIndex : orderCounter++
@@ -1511,14 +1664,12 @@ async function syncScoreAndLoadLeaderboard(attemptPayload, isRestoringSaved, sco
     }
   } catch {}
 
-  if (!isRestoringSaved) {
-    enqueueOfflineSubmit(attemptPayload);
-  }
+  if (!isRestoringSaved) enqueueOfflineSubmit(attemptPayload);
   tcsState.lastRankStr = score >= maxMarks * 0.75 ? "#12" : "#148";
   tcsState.lastPercStr = `${Math.min(99.8, Math.max(15, (score / (maxMarks || 1)) * 100 + 12)).toFixed(1)}%ile`;
   document.getElementById("res-rank").textContent = tcsState.lastRankStr;
   document.getElementById("res-perc").textContent = tcsState.lastPercStr;
-  if (lbBody) lbBody.innerHTML = `<div class="text-slate-500 font-bold text-center py-2">Offline-Safe Mode: Score safely queued — net aate hi live rank update ho jayegi.</div>`;
+  if (lbBody) lbBody.innerHTML = `<div class="text-slate-500 font-bold text-center py-2">Score safely saved — network aate hi rank update ho jayegi.</div>`;
 }
 
 window.shareScorecardPng = function() {
@@ -1580,7 +1731,7 @@ window.shareScorecardPng = function() {
     a.href = URL.createObjectURL(blob);
     a.download = `RWA_Scorecard_${Date.now()}.png`;
     a.click();
-    _tcsToast("📸 Branded Scorecard PNG Downloaded!", "success");
+    _tcsToast("📸 Scorecard PNG Saved!", "success");
   }, "image/png");
 };
 
