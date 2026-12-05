@@ -12,6 +12,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
@@ -152,7 +153,7 @@
     /* HOME BANNER SLIDESHOW CAROUSEL */
     .banner-carousel {
       position: relative; border-radius: 16px; overflow: hidden;
-      background: #0f172a; aspect-ratio: 16 / 9;
+      background: linear-gradient(135deg, #1d4ed8, #1e1b4b); aspect-ratio: 16 / 9;
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14); cursor: pointer;
     }
     .banner-slide-nav {
@@ -260,7 +261,7 @@
     }
 
     /* =========================================================
-       CLEAN BORDERLESS PRO OTT VIDEO PLAYER (NO AUDIO/LOCK/LOOP/INNER-PDF)
+       CLEAN BORDERLESS PRO OTT VIDEO PLAYER
        ========================================================= */
     .player-overlay {
       position: fixed; inset: 0; z-index: 90;
@@ -366,7 +367,26 @@
     .progressBox.show { display: block; }
     .bar { height: 7px; background: #334155; border-radius: 99px; overflow: hidden; }
     .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.2s ease; }
+
+    /* BUILT-IN APPX-STYLED PDF.JS CANVAS VIEWER (ZERO GOOGLE UI, WORKS OFFLINE & ONLINE) */
     .pdf-night-invert { filter: invert(0.92) hue-rotate(180deg); }
+    .pdf-canvas-scroller {
+      background: #2a2a2e;
+      overflow-y: auto;
+      overflow-x: auto;
+      padding: 12px 8px 40px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .pdf-canvas-page {
+      background: #ffffff;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
     .hide-scrollbar::-webkit-scrollbar { display: none; }
     .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -383,9 +403,7 @@
     .price-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--rwa-sub); }
     .price-row.final { font-size: 17px; color: var(--rwa-text); border-top: 1px solid var(--rwa-border); padding-top: 8px; margin-top: 6px; margin-bottom: 0; font-weight: 900; }
 
-    /* =========================================================
-       ULTRA-PRO TCS CBT FULL-SCREEN ENGINE
-       ========================================================= */
+    /* ULTRA-PRO TCS CBT FULL-SCREEN ENGINE */
     .cbt-overlay {
       position: fixed; inset: 0; z-index: 96;
       background: #eff6ff; color: #0f172a;
@@ -672,7 +690,6 @@
        ========================================================= -->
   <div class="app-shell">
 
-    <!-- BLUE TOP APP BAR + GLOBAL REFRESH BUTTON -->
     <header id="skyTopBar" class="rwa-topbar">
       <div class="flex items-center gap-1.5 min-w-0">
         <button id="topMenuOrBackBtn" onclick="handleTopLeftAction()" class="rwa-icon-btn text-xl">☰</button>
@@ -687,7 +704,9 @@
       <div class="flex items-center gap-0.5 shrink-0">
         <button id="globalRefreshBtn" onclick="triggerGlobalFreshSync()" class="rwa-icon-btn" title="Refresh Latest Data">🔄</button>
         <button onclick="openSearchModal()" class="rwa-icon-btn" title="Global Search">🔍</button>
-        <button onclick="switchSkyView('downloads')" class="rwa-icon-btn" title="Offline Downloads">📥</button>
+        <button onclick="switchSkyView('downloads')" class="rwa-icon-btn" title="Offline Downloads">
+          📥<span id="topDlDot" class="rwa-badge-dot" style="background:#10b981;">0</span>
+        </button>
         <button onclick="switchSkyView('notifications')" class="rwa-icon-btn" title="Notifications">
           🔔<span id="topNotifDot" class="rwa-badge-dot">0</span>
         </button>
@@ -718,7 +737,7 @@
         </div>
       </div>
 
-      <!-- AUTO-SLIDESHOW BANNER CAROUSEL (COURSES + TEST SERIES + ADMIN BANNERS) -->
+      <!-- AUTO-SLIDESHOW BANNER CAROUSEL -->
       <div>
         <div id="homeBannerCarousel" class="banner-carousel" onclick="onActiveBannerClick()">
           <div class="w-full h-full flex flex-col items-center justify-center text-white p-4 text-center bg-gradient-to-br from-blue-700 to-indigo-900">
@@ -943,7 +962,7 @@
       <div id="notificationsListBody" class="space-y-3"></div>
     </section>
 
-    <!-- ==================== VIEW 6: IN-APP OFFLINE DOWNLOADS ==================== -->
+    <!-- ==================== VIEW 6: IN-APP OFFLINE DOWNLOADS (+ LIVE PROGRESS) ==================== -->
     <section id="viewDownloads" class="sky-view p-3.5 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
@@ -952,6 +971,8 @@
         </div>
         <span class="text-[10px] font-black text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">📴 Offline Ready</span>
       </div>
+      <!-- LIVE ACTIVE DOWNLOADS PROGRESS CONTAINER -->
+      <div id="activeDownloadsProgressBox" class="hidden space-y-2"></div>
       <div id="downloadsListBody" class="flex-1 flex flex-col"></div>
     </section>
 
@@ -1056,7 +1077,7 @@
   </div>
 
   <!-- =========================================================
-       CLEAN BORDERLESS VIDEO PLAYER OVERLAY (AUDIO / LOCK / LOOP / INNER-PDF REMOVED)
+       CLEAN BORDERLESS VIDEO PLAYER OVERLAY
        ========================================================= -->
   <div id="skyPlayerOverlay" class="player-overlay">
     <div class="w-full max-w-4xl mx-auto flex flex-col flex-1">
@@ -1126,7 +1147,6 @@
           </div>
         </div>
 
-        <!-- Clean Transparent Controls (Only Playback, Mute, Screenshot, PiP, Offline Save, Settings, Fullscreen) -->
         <div id="playerControlsBar" class="controls">
           <div class="seek-row relative">
             <div class="relative flex-1 flex items-center">
@@ -1162,7 +1182,7 @@
         <div class="bar"><i id="bar"></i></div>
       </div>
 
-      <!-- Outside Action Bar Below Video (Status + View PDF + PDF 2 + Report Error) -->
+      <!-- Outside Action Bar Below Video -->
       <div class="bg-[#121212] px-3 py-2.5 flex items-center gap-2 overflow-x-auto whitespace-nowrap hide-scrollbar border-b border-slate-800">
         <button id="playerStatusCycleBtn" onclick="cycleActiveLectureStatus()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-extrabold text-xs border border-slate-600 cursor-pointer shrink-0">⭕ Not Complete</button>
         <button id="playerBtnPdf1" onclick="openInlinePlayerPdf(1)" class="hidden px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs border-0 cursor-pointer shrink-0">📄 View PDF</button>
@@ -1170,16 +1190,18 @@
         <button onclick="reportActiveLectureError()" class="px-3.5 py-2 rounded-xl bg-rose-900/80 text-rose-200 font-extrabold text-xs border border-rose-700 cursor-pointer shrink-0">🚩 Report Error</button>
       </div>
 
-      <!-- Inline AppX PDF Viewer Below Video (Offline In-App Save Only — No External Link) -->
+      <!-- Inline AppX PDF Viewer Below Video (AppX iframe + Built-In PDF.js Canvas Fallback) -->
       <div id="inlinePlayerPdfBox" class="hidden relative w-full bg-slate-900">
         <div class="px-3 py-2 bg-slate-900 flex items-center justify-between gap-2 text-xs">
           <button onclick="closeInlinePlayerPdf()" class="px-3 py-1 rounded-lg bg-rose-600 text-white font-black border-0 cursor-pointer">✖ Close PDF</button>
+          <span id="inlinePdfPageBadge" class="text-[11px] font-bold text-slate-300"></span>
           <div class="flex gap-1.5">
             <button onclick="toggleInlinePdfNight()" class="px-2.5 py-1 rounded-lg bg-slate-700 text-white font-bold border-0 cursor-pointer">🌙 Night</button>
-            <button onclick="saveActiveInlinePdfOffline()" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold border-0 cursor-pointer">⬇ Save Offline</button>
+            <button onclick="saveActiveInlinePdfOffline()" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold border-0 cursor-pointer">⬇ Offline</button>
           </div>
         </div>
         <iframe id="inlinePlayerPdfFrame" class="w-full h-[65vh] border-0 bg-slate-950" src=""></iframe>
+        <div id="inlinePdfCanvasWrap" class="hidden pdf-canvas-scroller h-[65vh]"></div>
       </div>
 
       <div class="p-3.5 space-y-2.5 flex-1 bg-slate-950">
@@ -1189,15 +1211,23 @@
     </div>
   </div>
 
-  <!-- FULLSCREEN BORDERLESS APPX PDF OVERLAY (IN-APP OFFLINE SAVE ONLY) -->
-  <div id="skyPdfOverlay" class="fixed inset-0 z-[94] bg-black hidden flex-col">
-    <div class="p-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
-      <button onclick="closeFullscreenPdf()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">✖ Close</button>
-      <div id="fullPdfTitle" class="text-xs font-extrabold truncate flex-1 text-center">PDF Viewer</div>
-      <button onclick="document.getElementById('fullPdfFrame').classList.toggle('pdf-night-invert')" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">🌙</button>
-      <button id="fullPdfOfflineSaveBtn" onclick="saveActiveFullscreenPdfOffline()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">⬇ Offline</button>
+  <!-- FULLSCREEN BORDERLESS APPX PDF OVERLAY (APPX IFRAME + BUILT-IN PDF.JS CANVAS) -->
+  <div id="skyPdfOverlay" class="fixed inset-0 z-[94] bg-[#2a2a2e] hidden flex-col">
+    <div class="p-2.5 bg-[#1e1e24] text-white flex items-center justify-between gap-2 border-b border-slate-700">
+      <button onclick="closeFullscreenPdf()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs border-0 cursor-pointer shrink-0">✖ Close</button>
+      <div class="min-w-0 flex-1 text-center">
+        <div id="fullPdfTitle" class="text-xs font-extrabold truncate">PDF Viewer</div>
+        <div id="fullPdfPageBadge" class="text-[10px] text-sky-300 font-bold hidden"></div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="fullPdfZoomOut" onclick="adjustFullPdfZoom(-0.2)" class="hidden px-2 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">−</button>
+        <button id="fullPdfZoomIn" onclick="adjustFullPdfZoom(0.2)" class="hidden px-2 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">+</button>
+        <button onclick="toggleFullPdfNight()" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">🌙</button>
+        <button id="fullPdfOfflineSaveBtn" onclick="saveActiveFullscreenPdfOffline()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">⬇ Offline</button>
+      </div>
     </div>
-    <iframe id="fullPdfFrame" class="w-full flex-1 border-0 bg-slate-950" src=""></iframe>
+    <iframe id="fullPdfFrame" class="w-full flex-1 border-0 bg-[#2a2a2e]" src=""></iframe>
+    <div id="fullPdfCanvasWrap" class="hidden pdf-canvas-scroller flex-1"></div>
   </div>
 
   <!-- PURCHASE / UNLOCK MODAL -->
