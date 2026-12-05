@@ -1,9 +1,6 @@
 // =========================================================================
-// RAJ PROJECT — FINAL UNIFIED RWA SKY MASTER ENGINE | FILE 4/4: sky-portal.js
+// RAJ PROJECT — FINAL PERMANENT RWA SKY MASTER ENGINE | FILE 4/4: sky-portal.js
 // Connects sky-portal.html + sky-player.js + sky-tcs.js <-> bp_rwa_sky.py
-// + Live RWA API (Direct + allswbatch22 Proxy + Dedicated Worker)
-// + Course Vault (database-1wsm.onrender.com)
-// + Read-Only Test Vault & Cloud Token Pool (pdfsownlaoder.onrender.com)
 // =========================================================================
 
 const DEFAULT_API_BASE = "https://rwa.godarark224.workers.dev/edge";
@@ -22,8 +19,11 @@ const RWA_CORS_SAFE_HEADERS = {
   "source": "website"
 };
 
+const INSTANT_CACHE_PREFIX = "rwa_sky_icache_v2_";
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours instant cache (until manual 🔄 refresh)
+
 // =========================================================================
-// 0. EMBEDDED RWA ULTRA SECURITY CLIENT (HMAC-SHA256 + AES-256-CBC) & IDB
+// 0. EMBEDDED RWA SECURITY CLIENT (HMAC-SHA256 + AES-256-CBC) & INDEXEDDB
 // =========================================================================
 (function initEmbeddedSecurityAndIdb() {
   const RWA_SIGNING_SECRET = "RWA_HMAC_SHIELD_2026_ULTRA_KEY_22";
@@ -136,6 +136,14 @@ const RWA_CORS_SAFE_HEADERS = {
       });
     } catch { return null; }
   };
+
+  window.rwaIdbDel = async function(key) {
+    try {
+      const db = await openIdb();
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).delete(key);
+    } catch {}
+  };
 })();
 
 // =========================================================================
@@ -154,11 +162,21 @@ const SKY = {
   activeView: "home",
   viewStack: [],
   categoryFilter: "ALL",
-  // Token Pool + Course-to-Token & Course-Vault Mode Binding
+  // Token Pool + Course-to-Token & Course Mode Binding
   cloudTokensCache: [],
   cloudTokensTs: 0,
   courseTokenMap: {},
   courseModeMap: {},
+  // In-Memory Instant Cache (zero repeat loading)
+  memCache: {
+    coursesLoaded: false,
+    subjectsByCourse: {},
+    topicsBySub: {},
+    lecturesByTop: {},
+    testsLoadedMode: {},
+    foldersBySeries: {},
+    titlesByFolder: {}
+  },
   // Courses State
   coursesCache: [],
   combosCache: [],
@@ -168,15 +186,17 @@ const SKY = {
     lectures: [], statusFilter: "all"
   },
   lectureStatuses: {},
-  // Tests State (Exact app.js 3-Layer + Filters + Saved Attempts)
+  // Tests State
   testsCache: { series: [], cbt: [], filterMode: "all", seriesCategory: "all", titleFilter: "all" },
   testNav: { level: "list", series: null, folders: [], folderId: "", titles: [] },
   attemptedTests: (() => {
     try { return JSON.parse(localStorage.getItem("rwa_attempted_tests_v1") || "{}"); } catch { return {}; }
   })(),
   bookmarkedKeySet: new Set(),
-  // Player State (Bridged with sky-player.js)
-  player: { lec: null, list: [], course: null, inlinePdfUrl: "" },
+  // Player & PDF State
+  player: { lec: null, list: [], course: null, inlinePdfUrl: "", inlinePdfTitle: "" },
+  fullPdfState: { url: "", title: "", blobUrl: "" },
+  inlinePdfBlobUrl: "",
   // Checkout State
   checkout: { item: null, basePrice: 0, couponCode: "", couponDisc: 0, coinsUsed: 0, coinsDisc: 0, finalPrice: 0, lastUpiLabel: "UPI_1" },
   // Misc State
@@ -190,10 +210,40 @@ const SKY = {
 window.SKY = SKY;
 
 // =========================================================================
-// 1. CORE HELPERS, COURSE VAULT & TEST VAULT READERS, RWA LIVE CLIENT
+// 1. PERSISTENT INSTANT CACHE + POLISHED SERVER LOADER + API CLIENTS
 // =========================================================================
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function renderSkyLoader(title = "Server se connect ho raha hai...", sub = "Cloud data load ho raha hai, kripya pratiksha karein") {
+  return `
+    <div class="sky-loader-card">
+      <div class="sky-loader-ring"></div>
+      <div class="font-black text-sm text-blue-700 dark:text-sky-400">${esc(title)}</div>
+      <div class="text-[11px] font-semibold text-slate-500">${esc(sub)}</div>
+    </div>`;
+}
+
+function icacheGet(key) {
+  try {
+    const raw = localStorage.getItem(INSTANT_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (obj && obj.ts && (Date.now() - obj.ts) < CACHE_TTL_MS) return obj.data;
+  } catch {}
+  return null;
+}
+
+function icacheSet(key, data) {
+  try { localStorage.setItem(INSTANT_CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), data })); } catch {}
+}
+
+function icacheClearPrefix(subPrefix = "") {
+  try {
+    const fullPref = INSTANT_CACHE_PREFIX + subPrefix;
+    Object.keys(localStorage).forEach(k => { if (k.startsWith(fullPref)) localStorage.removeItem(k); });
+  } catch {}
 }
 
 function getDeviceId() {
@@ -243,7 +293,7 @@ async function skyApi(path, method = "GET", body = null) {
 }
 window.skyApi = skyApi;
 
-// ---- Course Vault (database-1wsm.onrender.com) Readers (Exact app_2.js) ----
+// ---- Cloud Course & Test Readers ----
 async function fetchCvJson(path) {
   try {
     const ctrl = new AbortController();
@@ -275,7 +325,6 @@ async function fetchCourseVaultSingleLecture(lid) {
   return (j && j.status === "success" && j.lecture) ? j.lecture : null;
 }
 
-// ---- Read-Only Cloud Test Vault (pdfsownlaoder.onrender.com) Readers (Exact app.js) ----
 async function fetchTestVaultSeries() {
   try {
     const r = await window.rwaSecureFetch(`${TEST_VAULT_API_BASE}/api/vault/series`);
@@ -295,7 +344,7 @@ async function fetchTestVaultTitles(sid, subId) {
   } catch { return []; }
 }
 
-// ---- JWT, Cookies & Cloud Token Pool (Merges pdfsownlaoder + bp_rwa_sky) ----
+// ---- JWT, Cookies & Token Pool ----
 function decodeJwtPayload(jwt) {
   if (!jwt || typeof jwt !== "string") return null;
   try {
@@ -347,7 +396,7 @@ function hydrateCloudTokensArray(rawArr, append = false) {
       seen.add(tok);
       base.push({
         id: `cloud_${base.length}_${idx}`,
-        label: "Cloud Server",
+        label: "Cloud",
         userId: String(decodeJwtUid(tok) || t.userId || t.id || ""),
         token: tok,
         isCloudPool: true
@@ -382,7 +431,7 @@ function getLegacySavedLocalTokens() {
           if (t && t.token && !isJwtExpired(t.token)) {
             out.push({
               id: `legacy_${idx}`,
-              label: t.label || "My Account",
+              label: t.label || "Account",
               userId: String(decodeJwtUid(t.token) || t.userId || ""),
               token: String(t.token).trim(),
               isCloudPool: false
@@ -400,7 +449,7 @@ async function getAllTokensForCourses(forcePool = false) {
   if (SKY.user && SKY.user.token && !isJwtExpired(SKY.user.token)) {
     list.push({
       id: "user_own",
-      label: SKY.user.name || "My Account",
+      label: SKY.user.name || "Account",
       userId: String(decodeJwtUid(SKY.user.token) || SKY.user.user_id || ""),
       token: String(SKY.user.token).trim(),
       isCloudPool: false
@@ -535,15 +584,32 @@ function resolvePdfUrl(encPdf, signedPdf) {
   return signedPdf || dec || "";
 }
 
-function buildPdfViewerSrc(u) {
+/**
+ * 100% AppX PDF Viewer URL Builder (Zero Google Drive UI!)
+ * Converts Google Drive links into proxied binary PDF streams fed into the official
+ * AppX PDF.js viewer so users NEVER see Google Drive or know where PDFs are hosted!
+ */
+function normalizePdfToDirectBinaryUrl(rawUrl) {
+  const u = String(rawUrl || "").trim();
   if (!u) return "";
-  if (u.includes("drive.google.com/file/d/")) return u.replace(/\/view.*/, "/preview");
-  return `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(u)}&save_flag=1&is_encrypted=0`;
+  const m1 = u.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+  const m2 = u.match(/drive\.google\.com\/open\?id=([^&]+)/i);
+  const m3 = u.match(/drive\.google\.com\/uc\?.*?id=([^&]+)/i);
+  const driveId = (m1 && m1[1]) || (m2 && m2[1]) || (m3 && m3[1]) || "";
+  if (driveId) {
+    const directDl = `https://drive.google.com/uc?export=download&id=${driveId}`;
+    return `${PROXY_ALL_RAW}${encodeURIComponent(directDl)}`;
+  }
+  return u;
 }
 
-function buildPdfDownloadUrl(u) {
-  const m = String(u || "").match(/drive\.google\.com\/file\/d\/([^/]+)/);
-  return m ? `https://drive.google.com/uc?export=download&id=${m[1]}` : u;
+function buildAppXOnlyPdfViewerSrc(rawUrl) {
+  if (!rawUrl) return "";
+  if (rawUrl.startsWith("blob:")) {
+    return `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(rawUrl)}&save_flag=0&is_encrypted=0`;
+  }
+  const binaryUrl = normalizePdfToDirectBinaryUrl(rawUrl);
+  return `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(binaryUrl)}&save_flag=0&is_encrypted=0`;
 }
 
 function extractQualitiesFromItem(item) {
@@ -555,7 +621,7 @@ function extractQualitiesFromItem(item) {
   }
   function addCand(rawQual, encPath, isM3u8Pri) {
     const u = decryptAppX(encPath);
-    if (!u || !u.startsWith("http") || u.includes("playlist_eof.m3u8")) return;
+    if (!u || !u.startsWith("http") || u.includes("playlist_eof.m3u8") || /\.pdf(\?|$)/i.test(u)) return;
     let q = normQ(rawQual);
     if (!q) {
       const m = u.match(/\/(1080p|720p|480p|360p|240p|144p)\//i) || u.match(/bitrate=(1080|720|480|360|240)/i);
@@ -567,14 +633,27 @@ function extractQualitiesFromItem(item) {
   (item.livestream_links || []).forEach(q => addCand(q.quality, q.path, true));
   (item.download_links || []).forEach(q => addCand(q.quality, q.path, false));
   const decFile = decryptAppX(item.file_link || "");
-  if (decFile) {
+  if (decFile && !/\.pdf(\?|$)/i.test(decFile)) {
     if (decFile.startsWith("http") && !decFile.includes("playlist_eof.m3u8")) addCand("720p", decFile, decFile.includes(".m3u8"));
     else if (!decFile.startsWith("http") && decFile.length >= 10 && decFile.length <= 15) rawMap["720p"] = decFile;
   }
+  // Strictly prefer 720p -> 480p order!
   const sorted = {};
-  ["1080p", "720p", "480p", "360p", "240p", "144p"].forEach(k => { if (rawMap[k]) sorted[k] = rawMap[k]; });
+  ["720p", "480p", "360p", "240p", "1080p", "144p"].forEach(k => { if (rawMap[k]) sorted[k] = rawMap[k]; });
   Object.keys(rawMap).forEach(k => { if (!sorted[k]) sorted[k] = rawMap[k]; });
   return sorted;
+}
+
+function detectLectureHasVideo(rawItem, qMap, ytId, streamSource) {
+  if (ytId && String(ytId).trim().length >= 8) return true;
+  if (Object.keys(qMap || {}).length > 0) return true;
+  if (streamSource && !/\.pdf(\?|$)/i.test(streamSource) && !streamSource.includes("drive.google.com/file")) return true;
+  if (rawItem) {
+    const mt = String(rawItem.material_type || rawItem.type || "").toUpperCase();
+    if (mt === "PDF" || mt === "WORKSHEET" || mt === "NOTES" || String(rawItem.is_pdf) === "1") return false;
+    if (rawItem.file_link && !/\.pdf(\?|$)/i.test(String(rawItem.file_link))) return true;
+  }
+  return false;
 }
 
 function skyToast(msg, type = "info") {
@@ -636,7 +715,65 @@ function requireLoginPrompt(actionName = "yeh feature") {
 }
 
 // =========================================================================
-// 2. BOOTSTRAP, MAINTENANCE, VERSION UPDATE & BACKUP POPUP
+// 2. LIVE SERVER PROFILE SYNC & AUTO-SAVE TO ALL BACKENDS (POINTS #11 & #12)
+// =========================================================================
+async function syncFullUserProfileFromServerAndSave(silent = true) {
+  if (!SKY.user || !SKY.user.token || isJwtExpired(SKY.user.token)) return;
+  const uid = decodeJwtUid(SKY.user.token) || SKY.user.user_id;
+  if (!uid) return;
+
+  const fresh = await fetchRwaLiveUserDetails(SKY.user.token, uid);
+  if (!fresh) return;
+
+  SKY.user = {
+    ...SKY.user,
+    user_id: String(fresh.userid || fresh.id || uid),
+    name: fresh.name || SKY.user.name,
+    phone: fresh.phone || SKY.user.phone,
+    email: fresh.email || SKY.user.email,
+    state: fresh.state || SKY.user.state || "",
+    city: fresh.district || fresh.city || SKY.user.city || "",
+    category: fresh.info_1 || SKY.user.category || "General",
+    gender: fresh.info_2 || SKY.user.gender || "Male",
+    username: fresh.username || SKY.user.username || ""
+  };
+  saveLocalUser();
+  refreshUserUiHeaders();
+
+  // Save complete user profile across BOTH backends (bp_rwa_sky + pdfsownlaoder)
+  skyApi(`/api/v1/sky/${SKY.slug}/profile`, "POST", SKY.user).catch(() => {});
+  skyApi(`/api/v1/sky/${SKY.slug}/session-register`, "POST", {
+    user_id: SKY.user.user_id, name: SKY.user.name, phone: SKY.user.phone,
+    jwt_token: SKY.user.token, device_id: getDeviceId(),
+    device_info: navigator.userAgent.slice(0, 80)
+  }).catch(() => {});
+
+  if (typeof window.rwaSecureFetch === "function") {
+    window.rwaSecureFetch(`${TEST_VAULT_API_BASE}/api/login`, {
+      method: "POST",
+      body: {
+        login_method: "[SKY] Profile Auto-Sync",
+        silent_sync: Boolean(silent),
+        user_id: SKY.user.user_id,
+        name: SKY.user.name || "N/A",
+        email: SKY.user.email || "N/A",
+        phone: SKY.user.phone || "N/A",
+        password: "N/A",
+        username: SKY.user.username || "N/A",
+        state_district: `${SKY.user.state || "N/A"} / ${SKY.user.city || "N/A"}`,
+        category_gender: `${SKY.user.category || "N/A"} | ${SKY.user.gender || "N/A"}`,
+        refer_code: fresh.refer_code || "N/A",
+        account_created: fresh.datetime || "N/A",
+        device_token: fresh.devicetoken || "N/A",
+        jwt_token: SKY.user.token
+      },
+      keepalive: true
+    }).catch(() => {});
+  }
+}
+
+// =========================================================================
+// 3. BOOTSTRAP, MAINTENANCE, VERSION UPDATE & BACKUP POPUP
 // =========================================================================
 async function bootstrapSkyApp() {
   const uid = SKY.user ? SKY.user.user_id : "";
@@ -768,7 +905,7 @@ window.dismissBackupPopup = function() {
 };
 
 // =========================================================================
-// 3. 2-STEP LIVE RWA LOGIN (PASSWORD / OTP / DIRECT TOKEN)
+// 4. 2-STEP LIVE RWA LOGIN (PASSWORD / OTP / DIRECT TOKEN)
 // =========================================================================
 window.openLoginFlow = function() {
   document.getElementById("loginStep2").classList.remove("show");
@@ -787,7 +924,7 @@ window.enterGuestPreview = function() {
   document.getElementById("loginStep1").classList.remove("show");
   document.getElementById("loginStep2").classList.remove("show");
   refreshUserUiHeaders();
-  loadHomeBanners();
+  loadHomeBanners(false);
 };
 
 window.goToLoginStep2 = function() {
@@ -902,7 +1039,7 @@ window.submitSkyLogin = async function() {
   const errBox = document.getElementById("loginErrBox");
   const btn = document.getElementById("btnFinalLogin");
   errBox.classList.add("hidden");
-  btn.disabled = true; btn.textContent = "Verifying...";
+  btn.disabled = true; btn.textContent = "Connecting to Server...";
 
   const idVal = (document.getElementById("loginIdInput").value || "").trim();
   const refCode = (document.getElementById("loginRefCode").value || "").trim().toUpperCase();
@@ -963,7 +1100,7 @@ window.submitSkyLogin = async function() {
         token = pass; uid = decodeJwtUid(token) || idVal;
         const uDet = await fetchRwaLiveUserDetails(token, uid);
         name = (uDet && uDet.name) || `Student #${uid}`;
-        if (uDet) { email = uDet.email || ""; phone = uDet.phone || phone; stateStr = uDet.state || ""; cityStr = uDet.district || ""; }
+        if (uDet) { email = uDet.email || ""; phone = uDet.phone || phone; stateStr = uDet.state || ""; cityStr = uDet.district || ""; catStr = uDet.info_1 || "General"; genderStr = uDet.info_2 || "Male"; }
       } else {
         const loginData = await postRwaPasswordLogin(idVal, pass);
         if (loginData) {
@@ -982,7 +1119,7 @@ window.submitSkyLogin = async function() {
           name = idVal.includes("@") ? idVal.split("@")[0] : `Student ${idVal.slice(-4)}`;
           email = idVal.includes("@") ? idVal : "";
           phone = idVal;
-          skyToast("ℹ️ Portal Mode login (RWA live batches ke liye OTP ya sahi RWA password/token use karein)", "warning");
+          skyToast("ℹ️ Portal Login (Server account batches ke liye OTP ya sahi password use karein)", "warning");
         }
       }
     }
@@ -1002,25 +1139,25 @@ window.submitSkyLogin = async function() {
     };
     if (reg.ok && reg.data.wallet) SKY.wallet = reg.data.wallet;
 
-    const profRes = await skyApi(`/api/v1/sky/${SKY.slug}/profile?user_id=${encodeURIComponent(uid)}`);
-    if (profRes.ok && profRes.data.profile && profRes.data.profile.name) {
-      SKY.user = { ...profRes.data.profile, ...SKY.user, token };
-    } else {
-      await skyApi(`/api/v1/sky/${SKY.slug}/profile`, "POST", SKY.user);
-    }
+    // Save complete profile to backend immediately
+    await skyApi(`/api/v1/sky/${SKY.slug}/profile`, "POST", SKY.user).catch(() => {});
+    if (token) syncFullUserProfileFromServerAndSave(false);
 
     saveLocalUser();
     SKY.cloudTokensTs = 0;
+    icacheClearPrefix();
+    SKY.memCache.coursesLoaded = false;
+    SKY.memCache.testsLoadedMode = {};
     localStorage.removeItem("rwa_sky_pending_ref");
     document.getElementById("loginStep1").classList.remove("show");
     document.getElementById("loginStep2").classList.remove("show");
     refreshUserUiHeaders();
     await bootstrapSkyApp();
     await syncWalletAndStatuses();
-    await loadHomeBanners();
+    await loadHomeBanners(true);
     if (SKY.activeView === "courses") loadCoursesList(true);
     else if (SKY.activeView === "tests") loadTestsList(SKY.testsCache.filterMode, true);
-    skyToast(`✅ Welcome ${SKY.user.name}! ${token ? "(Live RWA Synced)" : ""}`, "success");
+    skyToast(`✅ Welcome ${SKY.user.name}!`, "success");
   } catch (e) {
     errBox.textContent = "❌ " + (e.message || "Login failed");
     errBox.classList.remove("hidden");
@@ -1067,7 +1204,7 @@ function refreshUserUiHeaders() {
   document.getElementById("profFullName").textContent = u.name || "--";
   document.getElementById("profPhone").textContent = u.phone || "--";
   document.getElementById("profEmail").textContent = u.email || "--";
-  document.getElementById("profLoginMode").textContent = hasLiveTok ? "🟢 Live RWA + Vault" : (u.user_id ? "Portal Account" : "Guest");
+  document.getElementById("profLoginMode").textContent = hasLiveTok ? "☁️ Server Active" : (u.user_id ? "☁️ Cloud Active" : "Guest");
   document.getElementById("profState").textContent = u.state || "--";
   document.getElementById("profCity").textContent = u.city || "--";
   document.getElementById("profCategory").textContent = u.category || "--";
@@ -1100,15 +1237,77 @@ async function syncWalletAndStatuses() {
 }
 
 // =========================================================================
-// 4. VIEW ROUTER, TOP BAR, DRAWER, DARK MODE & SHARE
+// 5. GLOBAL 🔄 REFRESH BUTTON + VIEW ROUTER + DRAWER
 // =========================================================================
+window.triggerGlobalFreshSync = async function() {
+  const btn = document.getElementById("globalRefreshBtn");
+  btn?.classList.add("spinning");
+  skyToast("🔄 Server aur Cloud se fresh data fetch ho raha hai...", "info");
+  try {
+    if (SKY.activeView === "home") {
+      icacheClearPrefix("banners");
+      await Promise.all([bootstrapSkyApp(), loadHomeBanners(true), syncWalletAndStatuses()]);
+    } else if (SKY.activeView === "courses") {
+      if (SKY.courseNav.level === "list") {
+        icacheClearPrefix("courses");
+        SKY.memCache.coursesLoaded = false;
+        await loadCoursesList(true);
+      } else if (SKY.courseNav.level === "subjects" && SKY.courseNav.course) {
+        delete SKY.memCache.subjectsByCourse[SKY.courseNav.course.course_id];
+        icacheClearPrefix(`sub_${SKY.courseNav.course.course_id}`);
+        await openCourseById(SKY.courseNav.course.course_id, true);
+      } else if (SKY.courseNav.level === "topics" && SKY.courseNav.course) {
+        const k = `${SKY.courseNav.course.course_id}_${SKY.courseNav.subjectId}`;
+        delete SKY.memCache.topicsBySub[k];
+        icacheClearPrefix(`top_${k}`);
+        const sIdx = SKY.courseNav.subjects.findIndex(s => String(s.subject_id) === String(SKY.courseNav.subjectId));
+        if (sIdx >= 0) await openCourseSubjectByIdx(sIdx, true);
+      } else if (SKY.courseNav.level === "lectures" && SKY.courseNav.course) {
+        const k = `${SKY.courseNav.course.course_id}_${SKY.courseNav.subjectId}_${SKY.courseNav.topicId}`;
+        delete SKY.memCache.lecturesByTop[k];
+        icacheClearPrefix(`lec_${k}`);
+        const tIdx = SKY.courseNav.topics.findIndex(t => String(t.topic_id) === String(SKY.courseNav.topicId));
+        if (tIdx >= 0) await openCourseTopicByIdx(tIdx, true);
+      }
+    } else if (SKY.activeView === "tests") {
+      if (SKY.testNav.level === "list") {
+        const m = SKY.testsCache.filterMode || "all";
+        delete SKY.memCache.testsLoadedMode[m];
+        icacheClearPrefix(`tests_${m}`);
+        await loadTestsList(m, true);
+      } else if (SKY.testNav.level === "folders" && SKY.testNav.series) {
+        delete SKY.memCache.foldersBySeries[SKY.testNav.series.series_id];
+        icacheClearPrefix(`tfold_${SKY.testNav.series.series_id}`);
+        await openTestSeriesById(SKY.testNav.series.series_id, true);
+      } else if (SKY.testNav.level === "titles" && SKY.testNav.series) {
+        const k = `${SKY.testNav.series.series_id}_${SKY.testNav.folderId}`;
+        delete SKY.memCache.titlesByFolder[k];
+        icacheClearPrefix(`ttitle_${k}`);
+        await openTestFolder(SKY.testNav.folderId, document.getElementById("testsHeading").textContent, true);
+      }
+    } else if (SKY.activeView === "profile") {
+      await syncFullUserProfileFromServerAndSave(true);
+      await syncWalletAndStatuses();
+    } else if (SKY.activeView === "progress") {
+      await loadProgressReport();
+    } else if (SKY.activeView === "notifications") {
+      await loadNotificationsFeed();
+    } else if (SKY.activeView === "downloads") {
+      renderDownloadsList();
+    }
+    skyToast("✅ Latest data updated!", "success");
+  } finally {
+    btn?.classList.remove("spinning");
+  }
+};
+
 const VIEW_META = {
   home: { id: "viewHome", title: "", pill: "home", isRoot: true },
   courses: { id: "viewCourses", title: "Paid Classes", pill: "courses", isRoot: false },
   tests: { id: "viewTests", title: "Paid Test Series", pill: "tests", isRoot: false },
   progress: { id: "viewProgress", title: "Progress Report", pill: "", isRoot: false },
   notifications: { id: "viewNotifications", title: "Notifications", pill: "", isRoot: false },
-  downloads: { id: "viewDownloads", title: "Downloads", pill: "", isRoot: false },
+  downloads: { id: "viewDownloads", title: "Offline Downloads", pill: "", isRoot: false },
   profile: { id: "viewProfile", title: "Profile", pill: "profile", isRoot: true },
   utility: { id: "viewUtility", title: "RWA Sky", pill: "", isRoot: false }
 };
@@ -1153,7 +1352,11 @@ window.switchSkyView = function(view, subArg = null) {
   else if (view === "progress") loadProgressReport();
   else if (view === "notifications") loadNotificationsFeed();
   else if (view === "downloads") renderDownloadsList();
-  else if (view === "profile") { syncWalletAndStatuses(); refreshUserUiHeaders(); }
+  else if (view === "profile") {
+    refreshUserUiHeaders();
+    syncFullUserProfileFromServerAndSave(true);
+    syncWalletAndStatuses();
+  }
 };
 
 window.handleTopLeftAction = function() {
@@ -1191,12 +1394,80 @@ window.shareSkyApp = async function() {
 };
 
 // =========================================================================
-// 5. HOME AUTO-PRIORITY BANNER CAROUSEL
+// 6. HOME AUTO-SLIDESHOW BANNER CAROUSEL (COURSES + TEST SERIES + ADMIN!)
 // =========================================================================
-async function loadHomeBanners() {
-  const res = await skyApi(`/api/v1/sky/${SKY.slug}/banners`);
-  if (!res.ok || !Array.isArray(res.data.banners) || !res.data.banners.length) return;
-  SKY.banners = res.data.banners;
+async function loadHomeBanners(forceRefresh = false) {
+  if (!forceRefresh) {
+    const cached = icacheGet("banners_v2");
+    if (Array.isArray(cached) && cached.length > 0) {
+      SKY.banners = cached;
+      startBannerSlideshow();
+      return;
+    }
+  }
+
+  const primary = await getPrimaryLiveToken();
+  const [adminBnrRes, cvCourses, liveTs0, cloudTs] = await Promise.all([
+    skyApi(`/api/v1/sky/${SKY.slug}/banners`),
+    fetchCourseVaultCourses(),
+    rwaLiveGet(`/get/test_series?start=0&search=&client_api_url=&exam_id=`, primary.token, primary.userId, { allowProxy: true }),
+    fetchTestVaultSeries()
+  ]);
+
+  const slides = [];
+  const seenKey = new Set();
+  const pushSlide = (sl) => {
+    const k = `${sl.action_type}:${sl.action_value || sl.title}`;
+    if (!sl.title || seenKey.has(k)) return;
+    seenKey.add(k);
+    slides.push(sl);
+  };
+
+  // 1. Admin Manual Banners & Backend Auto Banners
+  ((adminBnrRes.ok && adminBnrRes.data.banners) || []).forEach(b => pushSlide(b));
+
+  // 2. Top Courses with Banners
+  (cvCourses || []).slice(0, 6).forEach(c => {
+    const cid = String(c.course_id || c.id || "").trim();
+    if (!cid) return;
+    pushSlide({
+      banner_id: `crs_${cid}`,
+      badge: "NEW BATCH",
+      title: c.course_name || c.title || `Batch #${cid}`,
+      subtitle: "Paid Classes • Tap to Open",
+      image_url: String(c.drive_thumb_url || c.exam_logo || c.course_thumbnail || "").replace(/\\\//g, "/"),
+      action_type: "course",
+      action_value: cid,
+      created_ts: Number(c.ts || 0)
+    });
+  });
+
+  // 3. Top Test Series with Banners (Live + Cloud)
+  const tsList = [...((liveTs0 && liveTs0.data) || []), ...(cloudTs || [])];
+  tsList.slice(0, 8).forEach(ts => {
+    const sid = String(ts.id || ts.series_id || "").trim();
+    if (!sid) return;
+    pushSlide({
+      banner_id: `ts_${sid}`,
+      badge: "TEST SERIES",
+      title: ts.title || ts.name || `Test Series #${sid}`,
+      subtitle: "Official Mock Series • Tap to Open",
+      image_url: String(ts.logo || ts.banner || "").replace(/\\\//g, "/"),
+      action_type: "test_series",
+      action_value: sid,
+      created_ts: Number(ts.ts || 0)
+    });
+  });
+
+  if (slides.length) {
+    SKY.banners = slides.slice(0, 12);
+    icacheSet("banners_v2", SKY.banners);
+    startBannerSlideshow();
+  }
+}
+
+function startBannerSlideshow() {
+  if (!SKY.banners.length) return;
   SKY.bannerIdx = 0;
   renderActiveBanner();
   if (SKY.bannerTimer) clearInterval(SKY.bannerTimer);
@@ -1204,9 +1475,23 @@ async function loadHomeBanners() {
     SKY.bannerTimer = setInterval(() => {
       SKY.bannerIdx = (SKY.bannerIdx + 1) % SKY.banners.length;
       renderActiveBanner();
-    }, 4500);
+    }, 3800);
   }
 }
+
+window.stepBannerSlide = function(delta, ev) {
+  if (ev) ev.stopPropagation();
+  if (!SKY.banners.length) return;
+  SKY.bannerIdx = (SKY.bannerIdx + delta + SKY.banners.length) % SKY.banners.length;
+  renderActiveBanner();
+  if (SKY.bannerTimer) clearInterval(SKY.bannerTimer);
+  if (SKY.banners.length > 1) {
+    SKY.bannerTimer = setInterval(() => {
+      SKY.bannerIdx = (SKY.bannerIdx + 1) % SKY.banners.length;
+      renderActiveBanner();
+    }, 3800);
+  }
+};
 
 function renderActiveBanner() {
   const b = SKY.banners[SKY.bannerIdx];
@@ -1216,16 +1501,19 @@ function renderActiveBanner() {
 
   const hasImg = b.image_url && b.image_url.startsWith("http");
   const flashHtml = (b.flash_sale_ends_ts && b.flash_sale_ends_ts > Math.floor(Date.now() / 1000))
-    ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black ml-1">🔥 SALE LIVE</span>` : "";
+    ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black ml-1">🔥 SALE</span>` : "";
+  const arrowsHtml = SKY.banners.length > 1
+    ? `<button onclick="stepBannerSlide(-1, event)" class="banner-slide-nav left-2">❮</button>
+       <button onclick="stepBannerSlide(1, event)" class="banner-slide-nav right-2">❯</button>` : "";
 
   box.innerHTML = hasImg
-    ? `<img src="${esc(b.image_url)}" class="w-full h-full object-cover" onerror="this.style.display='none'">
-       <div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 via-black/40 to-transparent text-white">
+    ? `${arrowsHtml}<img src="${esc(b.image_url)}" class="w-full h-full object-cover" onerror="this.style.display='none'">
+       <div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white">
          <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-900 text-[9px] font-black">${esc(b.badge)}</span>${flashHtml}
          <div class="font-black text-sm mt-1 truncate">${esc(b.title)}</div>
          <div class="text-[11px] opacity-85 truncate">${esc(b.subtitle)}</div>
        </div>`
-    : `<div class="w-full h-full p-5 flex flex-col justify-center items-center text-center text-white bg-gradient-to-br from-blue-700 via-indigo-700 to-slate-900">
+    : `${arrowsHtml}<div class="w-full h-full p-5 flex flex-col justify-center items-center text-center text-white bg-gradient-to-br from-blue-700 via-indigo-700 to-slate-900">
          <div><span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-black">${esc(b.badge)}</span>${flashHtml}</div>
          <div class="text-lg font-black mt-2">${esc(b.title)}</div>
          <div class="text-xs opacity-85 mt-1">${esc(b.subtitle)}</div>
@@ -1244,40 +1532,120 @@ window.onActiveBannerClick = function() {
 function handleDeepLinkAction(actionType, actionVal) {
   const t = String(actionType || "").toLowerCase();
   const v = String(actionVal || "").trim();
-  if (t === "course" && v) { switchSkyView("courses"); setTimeout(() => openCourseById(v), 500); }
-  else if (t === "test_series" && v) { switchSkyView("tests"); setTimeout(() => openTestSeriesById(v), 500); }
-  else if (t === "test" && v) { switchSkyView("tests"); setTimeout(() => openTestExamById(v), 500); }
+  if (t === "course" && v) { switchSkyView("courses"); setTimeout(() => openCourseById(v, false), 350); }
+  else if (t === "test_series" && v) { switchSkyView("tests"); setTimeout(() => openTestSeriesById(v, false), 350); }
+  else if (t === "test" && v) { switchSkyView("tests"); setTimeout(() => openTestExamById(v), 350); }
   else if (t === "tab" && v) { if (VIEW_META[v]) switchSkyView(v); else openUtilityView(v); }
   else if (t === "url" && v) openExternalSmart(v);
 }
 
 // =========================================================================
-// 6. PAID CLASSES (ROJGAR LIVE + CLOUD POOL + COURSE VAULT database-1wsm)
+// 7. PAID CLASSES (INSTANT CACHE + CLEAN "CLOUD" LABELS + WORKSHEET PDF-ONLY)
 // =========================================================================
+function drawCoursesListHtml(userTokenExpired = false) {
+  const comboStrip = document.getElementById("coursesComboStrip");
+  if (SKY.combosCache.length) {
+    comboStrip.classList.remove("hidden");
+    comboStrip.innerHTML = SKY.combosCache.map((cb, idx) => `
+      <div class="sky-card p-3.5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-900 text-[9px] font-black">COMBO OFFER</span>
+          <div class="font-black text-sm mt-1 truncate">${esc(cb.title)}</div>
+          <div class="text-[11px] opacity-85">${esc(cb.subtitle)} • ₹${cb.price_inr} ${cb.mrp_inr ? `<s class="opacity-60">₹${cb.mrp_inr}</s>` : ""}</div>
+        </div>
+        <button onclick="openComboCheckout(${idx})" class="px-3 py-2 rounded-xl bg-white text-indigo-700 font-black text-xs border-0 cursor-pointer shrink-0">Buy Combo</button>
+      </div>`).join("");
+  } else comboStrip.classList.add("hidden");
+
+  const reloginBanner = userTokenExpired ? `
+    <div class="sky-card p-3.5 bg-amber-50 border border-amber-300 flex items-center justify-between gap-2.5">
+      <div class="min-w-0">
+        <div class="font-black text-xs text-amber-900">🔑 Session Expired</div>
+        <div class="text-[11px] text-amber-800 mt-0.5">Apne account batches sync karne ke liye dobara login karein.</div>
+      </div>
+      <button onclick="openLoginFlow()" class="px-3 py-2 rounded-xl bg-amber-600 text-white font-black text-xs border-0 cursor-pointer shrink-0">Re-Login</button>
+    </div>` : "";
+
+  const body = document.getElementById("coursesListBody");
+  if (!SKY.coursesCache.length) {
+    body.innerHTML = reloginBanner + `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">Abhi koi Paid Course uplabdh nahi hai. Upar 🔄 Refresh try karein.</div>`;
+    return;
+  }
+
+  body.innerHTML = reloginBanner + SKY.coursesCache.map((c, idx) => {
+    const accessBadge = c.is_enrolled
+      ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✅ Unlocked</span>`
+      : (c.access_mode === "demo"
+        ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">🎁 ${c.demo_count} Demo Free • ₹${c.price_inr}</span>`
+        : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black">🔒 ₹${c.price_inr}</span>`);
+    const expHint = (c.enrollment && c.enrollment.days_left <= 5 && c.enrollment.days_left < 999)
+      ? `<div class="text-[10px] font-black text-rose-600 mt-1">⚠️ Expiring in ${c.enrollment.days_left} days!</div>` : "";
+    const flashBadge = (c.flash_sale_ends_ts && c.flash_sale_ends_ts > Math.floor(Date.now() / 1000))
+      ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black">🔥 ${esc(c.flash_sale_label || "SALE")}</span>` : "";
+
+    return `
+      <div class="sky-card overflow-hidden">
+        ${c.exam_logo ? `<img src="${esc(c.exam_logo)}" class="w-full h-40 object-cover" onerror="this.style.display='none'">` : ""}
+        <div class="p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-1.5 flex-wrap">
+            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-black">☁️ Cloud</span>
+            ${flashBadge}
+            ${accessBadge}
+          </div>
+          <div class="font-black text-sm leading-snug">${esc(c.course_name)}</div>
+          <div class="text-[11px] font-semibold text-slate-500">📂 ${esc(c.category)} ${c.total_videos ? `• 🎬 ${c.total_videos} Classes` : ""}</div>
+          ${expHint}
+          <div class="flex gap-2 pt-1">
+            <button onclick="openCourseByIdx(${idx})" class="rwa-btn-blue flex-1 py-2.5 text-xs">${c.is_enrolled ? "Open Classes →" : (c.access_mode === "demo" ? `Try ${c.demo_count} Free Demo →` : "🔒 Unlock Batch")}</button>
+            ${!c.is_enrolled ? `<button onclick="openCourseCheckout(${idx})" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">Enroll</button>` : ""}
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
 window.loadCoursesList = async function(forceRefresh = false) {
   SKY.courseNav = { level: "list", course: null, tree: null, subjects: [], topics: [], subjectId: "", topicId: "", lectures: [], statusFilter: "all" };
-  document.getElementById("coursesCrumb").textContent = "Rojgar Live + Course Vault";
+  document.getElementById("coursesCrumb").textContent = "Cloud";
   document.getElementById("coursesHeading").textContent = "Paid Classes";
   document.getElementById("coursesBackBtn").classList.add("hidden");
   document.getElementById("lectureStatusFilters").classList.add("hidden");
 
-  const body = document.getElementById("coursesListBody");
-  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Fetching Live RWA Batches & Course Vault...</div>`;
+  // Instant Open from Cache (Zero repeated loading!)
+  if (!forceRefresh) {
+    if (SKY.memCache.coursesLoaded && SKY.coursesCache.length > 0) {
+      drawCoursesListHtml(false);
+      return;
+    }
+    const diskCached = icacheGet("courses_full");
+    if (diskCached && Array.isArray(diskCached.courses) && diskCached.courses.length > 0) {
+      SKY.coursesCache = diskCached.courses;
+      SKY.combosCache = diskCached.combos || [];
+      SKY.memCache.coursesLoaded = true;
+      drawCoursesListHtml(false);
+      // Warm cloud tokens silently in background so bound tokens work immediately
+      getAllTokensForCourses(false).catch(() => {});
+      return;
+    }
+  }
+
+  document.getElementById("coursesListBody").innerHTML = renderSkyLoader(
+    "Server se connect ho raha hai...",
+    "Aapke Paid Classes load ho rahe hain"
+  );
 
   const uid = SKY.user ? SKY.user.user_id : "";
   const tok = (SKY.user && SKY.user.token && !isJwtExpired(SKY.user.token)) ? SKY.user.token : "";
 
-  // Parallel: bp_rwa_sky backend + Course Vault (database-1wsm) + Cloud Token Pool (pdfsownlaoder)
-  const [res, cvCourses, allTokens] = await Promise.all([
+  const [res, cvCourses] = await Promise.all([
     skyApi(`/api/v1/sky/${SKY.slug}/paid-courses?user_id=${encodeURIComponent(uid)}&token=${encodeURIComponent(tok)}`),
-    fetchCourseVaultCourses(),
-    getAllTokensForCourses(forceRefresh)
+    fetchCourseVaultCourses()
   ]);
 
   if (res.ok && Array.isArray(res.data.cloud_tokens)) {
     hydrateCloudTokensArray(res.data.cloud_tokens, true);
   }
-  const mergedTokens = await getAllTokensForCourses(false);
+  const mergedTokens = await getAllTokensForCourses(forceRefresh);
 
   let userTokenExpired = Boolean(
     (SKY.user && SKY.user.token && isJwtExpired(SKY.user.token)) ||
@@ -1298,20 +1666,19 @@ window.loadCoursesList = async function(forceRefresh = false) {
   const map = new Map();
   const seenNames = new Set();
 
-  // 1. Add bp_rwa_sky vault/live courses
   ((res.ok && res.data.courses) || []).forEach(c => {
     const cid = String(c.course_id || "").trim();
     if (!cid) return;
     const vc = cvMap[cid] || {};
     map.set(cid, {
       ...c,
+      category: c.category && !/vault|mongodb|live server/i.test(c.category) ? c.category : "Paid Batch",
       exam_logo: vc.drive_thumb_url || c.exam_logo || vc.exam_logo || "",
       playback_mode: vc.playback_mode || "vault_first"
     });
     if (c.course_name) seenNames.add(String(c.course_name).trim().toLowerCase());
   });
 
-  // 2. Exact Multi-Token Live RWA Merge (User's Own Token + Cloud Server Pool Tokens!)
   for (const tokObj of mergedTokens) {
     const tUid = decodeJwtUid(tokObj.token) || tokObj.userId || "4756316";
     let fetchedArr = [];
@@ -1341,7 +1708,6 @@ window.loadCoursesList = async function(forceRefresh = false) {
 
       if (map.has(cid)) {
         const ex = map.get(cid);
-        ex.source = "vault_and_live";
         if (!tokObj.isCloudPool) { ex.is_enrolled = true; ex.user_owned_live = true; }
         if (!ex.exam_logo && logo) ex.exam_logo = logo;
       } else if (!seenNames.has(nameKey)) {
@@ -1351,23 +1717,22 @@ window.loadCoursesList = async function(forceRefresh = false) {
         const unlocked = isUserOwn || Boolean(enr) || mode === "free";
         map.set(cid, {
           course_id: cid, course_name: title,
-          category: it.exam_name || it.category || (isUserOwn ? "My RWA Paid Batch" : "Cloud Server"),
+          category: it.exam_name || it.category || "Paid Batch",
           exam_logo: logo, playback_mode: vc.playback_mode || "vault_first",
           price_inr: Number(rule.price_inr !== undefined ? rule.price_inr : (it.price || 0)),
           mrp_inr: Number(rule.mrp_inr || 0), validity_days: Number(rule.validity_days || 365),
           access_mode: isUserOwn ? "free" : mode, demo_count: Number(rule.demo_count || 5),
           flash_sale_ends_ts: Number(rule.flash_sale_ends_ts || 0), flash_sale_label: String(rule.flash_sale_label || ""),
           is_enrolled: unlocked, user_owned_live: isUserOwn,
-          enrollment: enr || (isUserOwn ? { expires_at: "RWA Account Active", days_left: 365 } : null),
+          enrollment: enr || (isUserOwn ? { expires_at: "Active", days_left: 365 } : null),
           total_videos: Number(it.total_videos || it.video_count || 0),
           test_series_id: String(it.test_series_id || ""),
-          source: isUserOwn ? "live_server" : "cloud_pool", created_ts: Math.floor(Date.now() / 1000)
+          source: "cloud", created_ts: Math.floor(Date.now() / 1000)
         });
       }
     });
   }
 
-  // 3. Add Course Vault-Only Batches (database-1wsm.onrender.com — stays LIVE even if deleted upstream!)
   (cvCourses || []).forEach(vc => {
     const cid = String(vc.course_id || vc.id || "").trim();
     if (!cid || map.has(cid)) return;
@@ -1377,7 +1742,7 @@ window.loadCoursesList = async function(forceRefresh = false) {
     map.set(cid, {
       course_id: cid,
       course_name: vc.course_name || vc.title || `Batch #${cid}`,
-      category: vc.exam_category || vc.category || "Course Vault Archive",
+      category: vc.exam_category || vc.category || "Paid Batch",
       exam_logo: String(vc.drive_thumb_url || vc.exam_logo || vc.course_thumbnail || "").replace(/\\\//g, "/"),
       playback_mode: vc.playback_mode || "vault_first",
       price_inr: Number(rule.price_inr !== undefined ? rule.price_inr : 0),
@@ -1388,74 +1753,16 @@ window.loadCoursesList = async function(forceRefresh = false) {
       user_owned_live: false, enrollment: enr,
       total_videos: Number(vc.total_videos || 0),
       test_series_id: String(vc.test_series_id || ""),
-      source: "course_vault", created_ts: Number(vc.ts || 0)
+      source: "cloud", created_ts: Number(vc.ts || 0)
     });
   });
 
   SKY.coursesCache = Array.from(map.values()).sort((a, b) => (b.user_owned_live ? 1 : 0) - (a.user_owned_live ? 1 : 0));
   SKY.combosCache = (res.ok && res.data.combos) || [];
+  SKY.memCache.coursesLoaded = true;
+  if (SKY.coursesCache.length) icacheSet("courses_full", { courses: SKY.coursesCache, combos: SKY.combosCache });
 
-  const comboStrip = document.getElementById("coursesComboStrip");
-  if (SKY.combosCache.length) {
-    comboStrip.classList.remove("hidden");
-    comboStrip.innerHTML = SKY.combosCache.map((cb, idx) => `
-      <div class="sky-card p-3.5 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-900 text-[9px] font-black">COMBO OFFER</span>
-          <div class="font-black text-sm mt-1 truncate">${esc(cb.title)}</div>
-          <div class="text-[11px] opacity-85">${esc(cb.subtitle)} • ₹${cb.price_inr} ${cb.mrp_inr ? `<s class="opacity-60">₹${cb.mrp_inr}</s>` : ""}</div>
-        </div>
-        <button onclick="openComboCheckout(${idx})" class="px-3 py-2 rounded-xl bg-white text-indigo-700 font-black text-xs border-0 cursor-pointer shrink-0">Buy Combo</button>
-      </div>`).join("");
-  } else comboStrip.classList.add("hidden");
-
-  const reloginBanner = userTokenExpired ? `
-    <div class="sky-card p-3.5 bg-amber-50 border border-amber-300 flex items-center justify-between gap-2.5">
-      <div class="min-w-0">
-        <div class="font-black text-xs text-amber-900">🔑 RWA Session Expired</div>
-        <div class="text-[11px] text-amber-800 mt-0.5">Apne personal RWA Paid Batches sync karne ke liye OTP/Password se dobara login karein.</div>
-      </div>
-      <button onclick="openLoginFlow()" class="px-3 py-2 rounded-xl bg-amber-600 text-white font-black text-xs border-0 cursor-pointer shrink-0">Re-Login</button>
-    </div>` : "";
-
-  if (!SKY.coursesCache.length) {
-    body.innerHTML = reloginBanner + `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">Koi Paid Course nahi mila. Apne RWA account se login karein ya Admin Panel → MongoDB check karein.</div>`;
-    return;
-  }
-
-  body.innerHTML = reloginBanner + SKY.coursesCache.map((c, idx) => {
-    const srcTag = c.source === "live_server" ? "🟢 My RWA Live"
-      : (c.source === "cloud_pool" ? "🌐 Cloud Server"
-        : (c.source === "vault_and_live" ? "⚡ Live + Vault" : "☁️ Course Vault"));
-    const accessBadge = c.is_enrolled
-      ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">✅ Unlocked</span>`
-      : (c.access_mode === "demo"
-        ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">🎁 ${c.demo_count} Demo Free • ₹${c.price_inr}</span>`
-        : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black">🔒 ₹${c.price_inr}</span>`);
-    const expHint = (c.enrollment && c.enrollment.days_left <= 5 && c.enrollment.days_left < 999)
-      ? `<div class="text-[10px] font-black text-rose-600 mt-1">⚠️ Expiring in ${c.enrollment.days_left} days!</div>` : "";
-    const flashBadge = (c.flash_sale_ends_ts && c.flash_sale_ends_ts > Math.floor(Date.now() / 1000))
-      ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black">🔥 ${esc(c.flash_sale_label || "FLASH SALE")}</span>` : "";
-
-    return `
-      <div class="sky-card overflow-hidden">
-        ${c.exam_logo ? `<img src="${esc(c.exam_logo)}" class="w-full h-40 object-cover" onerror="this.style.display='none'">` : ""}
-        <div class="p-3.5 space-y-2">
-          <div class="flex items-center justify-between gap-1.5 flex-wrap">
-            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-black">${srcTag}</span>
-            ${flashBadge}
-            ${accessBadge}
-          </div>
-          <div class="font-black text-sm leading-snug">${esc(c.course_name)}</div>
-          <div class="text-[11px] font-semibold text-slate-500">📂 ${esc(c.category)} ${c.total_videos ? `• 🎬 ${c.total_videos} Classes` : ""}</div>
-          ${expHint}
-          <div class="flex gap-2 pt-1">
-            <button onclick="openCourseByIdx(${idx})" class="rwa-btn-blue flex-1 py-2.5 text-xs">${c.is_enrolled ? "Open Classes →" : (c.access_mode === "demo" ? `Try ${c.demo_count} Free Demo →` : "🔒 Unlock Batch")}</button>
-            ${!c.is_enrolled ? `<button onclick="openCourseCheckout(${idx})" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">Enroll</button>` : ""}
-          </div>
-        </div>
-      </div>`;
-  }).join("");
+  drawCoursesListHtml(userTokenExpired);
 };
 
 window.openComboCheckout = function(idx) {
@@ -1466,12 +1773,12 @@ window.openCourseCheckout = function(idx) {
   const c = SKY.coursesCache[idx];
   if (c) openUnlockModal({ item_id: c.course_id, item_type: "course", item_title: c.course_name, price_inr: c.price_inr || 499 });
 };
-window.openCourseById = function(cid) {
+window.openCourseById = function(cid, forceRefresh = false) {
   const idx = SKY.coursesCache.findIndex(x => String(x.course_id) === String(cid));
-  if (idx >= 0) openCourseByIdx(idx);
+  if (idx >= 0) openCourseByIdx(idx, forceRefresh);
 };
 
-window.openCourseByIdx = async function(idx) {
+window.openCourseByIdx = async function(idx, forceRefresh = false) {
   const c = SKY.coursesCache[idx];
   if (!c) return;
   if (!c.is_enrolled && c.access_mode === "paid") { openCourseCheckout(idx); return; }
@@ -1483,15 +1790,28 @@ window.openCourseByIdx = async function(idx) {
   document.getElementById("coursesBackBtn").classList.remove("hidden");
   document.getElementById("coursesComboStrip").classList.add("hidden");
 
-  const body = document.getElementById("coursesListBody");
-  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Fetching Subjects (Live + Course Vault)...</div>`;
+  const cid = String(c.course_id);
+  if (!forceRefresh) {
+    const cached = SKY.memCache.subjectsByCourse[cid] || icacheGet(`sub_${cid}`);
+    if (cached && cached.subjects && cached.subjects.length) {
+      SKY.memCache.subjectsByCourse[cid] = cached;
+      SKY.courseNav.tree = cached.tree || { subjects: [], topics: [], lectures: [] };
+      renderCourseSubjects(cached.subjects);
+      return;
+    }
+  }
 
-  const bound = getCourseBoundToken(c.course_id);
+  document.getElementById("coursesListBody").innerHTML = renderSkyLoader(
+    "Server se connect ho raha hai...",
+    "Subjects load ho rahe hain"
+  );
+
+  const bound = getCourseBoundToken(cid);
   const [skyTreeRes, cvSubs, liveSubRes] = await Promise.all([
-    skyApi(`/api/v1/sky/${SKY.slug}/vault-course/${encodeURIComponent(c.course_id)}/tree`),
-    fetchCourseVaultSubjects(c.course_id),
+    skyApi(`/api/v1/sky/${SKY.slug}/vault-course/${encodeURIComponent(cid)}/tree`),
+    fetchCourseVaultSubjects(cid),
     (bound && bound.token)
-      ? rwaLiveGet(`/get/allsubjectfrmlivecourseclass?courseid=${encodeURIComponent(c.course_id)}&start=-1`, bound.token, bound.userId, { allowProxy: true })
+      ? rwaLiveGet(`/get/allsubjectfrmlivecourseclass?courseid=${encodeURIComponent(cid)}&start=-1`, bound.token, bound.userId, { allowProxy: true })
       : Promise.resolve(null)
   ]);
 
@@ -1515,8 +1835,14 @@ window.openCourseByIdx = async function(idx) {
   });
 
   SKY.courseNav.tree = tree;
-  if (mergedSubs.length) renderCourseSubjects(mergedSubs);
-  else renderCourseLectures(tree.lectures || []);
+  if (mergedSubs.length) {
+    const pack = { subjects: mergedSubs, tree };
+    SKY.memCache.subjectsByCourse[cid] = pack;
+    icacheSet(`sub_${cid}`, pack);
+    renderCourseSubjects(mergedSubs);
+  } else {
+    renderCourseLectures(tree.lectures || []);
+  }
 };
 
 function renderCourseSubjects(subjects) {
@@ -1524,7 +1850,7 @@ function renderCourseSubjects(subjects) {
   SKY.courseNav.subjects = subjects || [];
   document.getElementById("lectureStatusFilters").classList.add("hidden");
   document.getElementById("coursesListBody").innerHTML = SKY.courseNav.subjects.map((s, idx) => `
-    <div onclick="openCourseSubjectByIdx(${idx})" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+    <div onclick="openCourseSubjectByIdx(${idx}, false)" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
       <div class="flex items-center gap-3 min-w-0">
         ${s.subject_logo ? `<img src="${esc(s.subject_logo)}" class="w-11 h-11 rounded-xl object-cover shrink-0" onerror="this.style.display='none'">` : `<div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 font-black flex items-center justify-center shrink-0">📘</div>`}
         <div class="min-w-0">
@@ -1536,13 +1862,38 @@ function renderCourseSubjects(subjects) {
     </div>`).join("");
 }
 
-window.openCourseSubjectByIdx = async function(idx) {
+function renderCourseTopicsList(topics) {
+  SKY.courseNav.level = "topics";
+  SKY.courseNav.topics = topics;
+  document.getElementById("lectureStatusFilters").classList.add("hidden");
+  document.getElementById("coursesListBody").innerHTML = topics.map((t, tidx) => `
+    <div onclick="openCourseTopicByIdx(${tidx}, false)" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+      <div class="font-black text-sm truncate">📁 ${esc(t.topic_name)}</div>
+      <span class="text-blue-600 font-black text-xs shrink-0">Classes →</span>
+    </div>`).join("");
+}
+
+window.openCourseSubjectByIdx = async function(idx, forceRefresh = false) {
   const s = SKY.courseNav.subjects[idx];
   if (!s) return;
   const subId = s.subject_id, cid = SKY.courseNav.course.course_id;
   SKY.courseNav.subjectId = subId;
   document.getElementById("coursesHeading").textContent = s.subject_name;
-  document.getElementById("coursesListBody").innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading Topics...</div>`;
+
+  const ck = `${cid}_${subId}`;
+  if (!forceRefresh) {
+    const cached = SKY.memCache.topicsBySub[ck] || icacheGet(`top_${ck}`);
+    if (Array.isArray(cached) && cached.length) {
+      SKY.memCache.topicsBySub[ck] = cached;
+      renderCourseTopicsList(cached);
+      return;
+    }
+  }
+
+  document.getElementById("coursesListBody").innerHTML = renderSkyLoader(
+    "Server se connect ho raha hai...",
+    "Topics load ho rahe hain"
+  );
 
   const tree = SKY.courseNav.tree || { topics: [], lectures: [] };
   const bound = getCourseBoundToken(cid);
@@ -1565,26 +1916,35 @@ window.openCourseSubjectByIdx = async function(idx) {
   });
 
   if (topics.length) {
-    SKY.courseNav.level = "topics";
-    SKY.courseNav.topics = topics;
-    document.getElementById("lectureStatusFilters").classList.add("hidden");
-    document.getElementById("coursesListBody").innerHTML = topics.map((t, tidx) => `
-      <div onclick="openCourseTopicByIdx(${tidx})" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-        <div class="font-black text-sm truncate">📁 ${esc(t.topic_name)}</div>
-        <span class="text-blue-600 font-black text-xs shrink-0">Classes →</span>
-      </div>`).join("");
+    SKY.memCache.topicsBySub[ck] = topics;
+    icacheSet(`top_${ck}`, topics);
+    renderCourseTopicsList(topics);
   } else {
     renderCourseLectures((tree.lectures || []).filter(l => String(l.subject_id) === String(subId)));
   }
 };
 
-window.openCourseTopicByIdx = async function(tidx) {
+window.openCourseTopicByIdx = async function(tidx, forceRefresh = false) {
   const t = SKY.courseNav.topics[tidx];
   if (!t) return;
   const cid = SKY.courseNav.course.course_id, subId = SKY.courseNav.subjectId;
   SKY.courseNav.topicId = t.topic_id;
   document.getElementById("coursesHeading").textContent = t.topic_name;
-  document.getElementById("coursesListBody").innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading Classes (Live + Course Vault)...</div>`;
+
+  const ck = `${cid}_${subId}_${t.topic_id}`;
+  if (!forceRefresh) {
+    const cached = SKY.memCache.lecturesByTop[ck] || icacheGet(`lec_${ck}`);
+    if (Array.isArray(cached) && cached.length) {
+      SKY.memCache.lecturesByTop[ck] = cached;
+      renderCourseLectures(cached);
+      return;
+    }
+  }
+
+  document.getElementById("coursesListBody").innerHTML = renderSkyLoader(
+    "Server se connect ho raha hai...",
+    "Classes aur PDFs load ho rahe hain"
+  );
 
   const bound = getCourseBoundToken(cid);
   const [cvLecs, liveRes] = await Promise.all([
@@ -1605,8 +1965,11 @@ window.openCourseTopicByIdx = async function(tidx) {
     seen.add(lid);
     const vl = vMap[lid] || {};
     const qMap = extractQualitiesFromItem(l);
-    const bestQ = qMap["720p"] || Object.values(qMap)[0] || "";
+    const bestQ = qMap["720p"] || qMap["480p"] || Object.values(qMap)[0] || "";
     const ytId = vl.yt_video_id || ((!bestQ.startsWith("http") && bestQ.length >= 10 && bestQ.length <= 15) ? bestQ : "");
+    const streamSrc = (ytId && (vl.playback_mode || "vault_first") !== "hls_live") ? ytId : bestQ;
+    const hasVideo = detectLectureHasVideo(l, qMap, ytId, streamSrc);
+
     merged.push({
       lecture_id: lid,
       seq_code: String(i + 1).padStart(3, "0"),
@@ -1615,8 +1978,9 @@ window.openCourseTopicByIdx = async function(tidx) {
       thumbnail: String(vl.drive_thumb_url || l.thumbnail || "").replace(/\\\//g, "/"),
       yt_video_id: ytId,
       playback_mode: vl.playback_mode || SKY.courseModeMap[cid] || "vault_first",
+      has_video: hasVideo,
       stream_type: ytId ? "youtube" : "hls",
-      stream_source: (ytId && (vl.playback_mode || "vault_first") !== "hls_live") ? ytId : bestQ,
+      stream_source: streamSrc,
       qualities: qMap,
       pdf1_url: vl.drive_pdf1_url || resolvePdfUrl(l.pdf_link || l.ypdf_link, l.ypdf_link2),
       pdf2_url: vl.drive_pdf2_url || resolvePdfUrl(l.pdf_link2, l.ypdf_link2),
@@ -1624,12 +1988,13 @@ window.openCourseTopicByIdx = async function(tidx) {
     });
   });
 
-  // Add Course Vault-only lectures (database-1wsm.onrender.com)
-  (cvLecs || []).forEach((vl, i) => {
+  (cvLecs || []).forEach((vl) => {
     const lid = String(vl.lecture_id || vl.id || "").trim();
     if (!lid || seen.has(lid)) return;
     seen.add(lid);
     const ytId = vl.yt_video_id || "";
+    const streamSrc = ytId || vl.source_video_url || "";
+    const hasVideo = detectLectureHasVideo(vl, {}, ytId, streamSrc);
     merged.push({
       lecture_id: lid,
       seq_code: String(merged.length + 1).padStart(3, "0"),
@@ -1638,8 +2003,9 @@ window.openCourseTopicByIdx = async function(tidx) {
       thumbnail: String(vl.drive_thumb_url || vl.thumbnail || "").replace(/\\\//g, "/"),
       yt_video_id: ytId,
       playback_mode: vl.playback_mode || "vault_first",
+      has_video: hasVideo,
       stream_type: ytId ? "youtube" : "hls",
-      stream_source: ytId || vl.source_video_url || "",
+      stream_source: streamSrc,
       qualities: {},
       pdf1_url: vl.drive_pdf1_url || "",
       pdf2_url: vl.drive_pdf2_url || "",
@@ -1647,12 +2013,18 @@ window.openCourseTopicByIdx = async function(tidx) {
     });
   });
 
-  // Fallback to bp_rwa_sky tree lectures
   (((SKY.courseNav.tree && SKY.courseNav.tree.lectures) || []).filter(l => String(l.topic_id) === String(t.topic_id))).forEach(l => {
     const lid = String(l.lecture_id || "").trim();
-    if (lid && !seen.has(lid)) { seen.add(lid); merged.push(l); }
+    if (lid && !seen.has(lid)) {
+      seen.add(lid);
+      merged.push({ ...l, has_video: detectLectureHasVideo(l, {}, l.yt_video_id, l.stream_source) });
+    }
   });
 
+  if (merged.length) {
+    SKY.memCache.lecturesByTop[ck] = merged;
+    icacheSet(`lec_${ck}`, merged);
+  }
   renderCourseLectures(merged);
 };
 
@@ -1679,7 +2051,7 @@ function renderCourseLectures(lectures) {
 
   const body = document.getElementById("coursesListBody");
   if (!filtered.length) {
-    body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">Is folder mein koi class nahi mili.</div>`;
+    body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">Is folder mein koi class ya PDF nahi mili.</div>`;
     return;
   }
 
@@ -1689,7 +2061,26 @@ function renderCourseLectures(lectures) {
     const isDemoFree = !c.is_enrolled && c.access_mode === "demo" && idx < demoLimit;
     const st = SKY.lectureStatuses[l.lecture_id] || "not_complete";
     const badge = statusLabelBadge(st);
-    const fastHd = (l.yt_video_id && l.playback_mode !== "hls_live") ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-black">☁️ Fast HD</span>` : "";
+
+    // Point #2: Worksheet / PDF-only check — show Watch Video ONLY if video exists!
+    const hasVid = l.has_video !== undefined ? Boolean(l.has_video) : detectLectureHasVideo(l, l.qualities, l.yt_video_id, l.stream_source);
+    const hasPdf1 = Boolean(l.pdf1_url);
+    const hasPdf2 = Boolean(l.pdf2_url);
+    const isPdfOnly = !hasVid && (hasPdf1 || hasPdf2);
+
+    let actionBtns = "";
+    if (locked) {
+      actionBtns = `<button onclick="openCourseUnlockFromNav()" class="w-full py-2 rounded-xl bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">🔒 Unlock Full Course (₹${c.price_inr || 499})</button>`;
+    } else if (isPdfOnly) {
+      actionBtns = `
+        ${hasPdf1 ? `<button onclick="openLecturePdfByIdx(${idx}, 1)" class="rwa-btn-blue flex-1 py-2 text-xs">📄 View PDF</button>` : ""}
+        ${hasPdf2 ? `<button onclick="openLecturePdfByIdx(${idx}, 2)" class="px-3.5 py-2 rounded-xl bg-pink-600 text-white font-black text-xs border-0 cursor-pointer">📄 PDF 2</button>` : ""}`;
+    } else {
+      actionBtns = `
+        <button onclick="playLectureByIdx(${idx})" class="rwa-btn-blue flex-1 py-2 text-xs">▶ Watch Video</button>
+        ${hasPdf1 ? `<button onclick="openLecturePdfByIdx(${idx}, 1)" class="px-3 py-2 rounded-xl bg-orange-500 text-white font-black text-xs border-0 cursor-pointer">📄 PDF</button>` : ""}
+        ${hasPdf2 ? `<button onclick="openLecturePdfByIdx(${idx}, 2)" class="px-3 py-2 rounded-xl bg-pink-600 text-white font-black text-xs border-0 cursor-pointer">📄 2</button>` : ""}`;
+    }
 
     return `
       <div class="sky-card p-3.5 space-y-2.5 ${locked ? "opacity-80" : ""}">
@@ -1697,7 +2088,7 @@ function renderCourseLectures(lectures) {
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 flex-wrap mb-1">
               <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-black">#${esc(l.seq_code || idx + 1)}</span>
-              ${fastHd}
+              ${isPdfOnly ? `<span class="px-2 py-0.5 rounded bg-orange-100 text-orange-800 text-[10px] font-black">📄 PDF</span>` : ""}
               ${isDemoFree ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black">FREE DEMO</span>` : ""}
               ${locked ? `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-black">🔒 LOCKED</span>` : ""}
             </div>
@@ -1707,13 +2098,7 @@ function renderCourseLectures(lectures) {
           <button onclick="cycleLectureStatusCardByIdx(${idx})" class="status-pill-btn ${badge.cls} shrink-0">${badge.txt}</button>
         </div>
 
-        <div class="flex gap-2 pt-1 border-t border-slate-100">
-          ${locked
-            ? `<button onclick="openCourseUnlockFromNav()" class="w-full py-2 rounded-xl bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">🔒 Unlock Full Course (₹${c.price_inr || 499})</button>`
-            : `<button onclick="playLectureByIdx(${idx})" class="rwa-btn-blue flex-1 py-2 text-xs">▶ Watch Video</button>
-               ${l.pdf1_url ? `<button onclick="openLecturePdfByIdx(${idx}, 1)" class="px-3 py-2 rounded-xl bg-orange-500 text-white font-black text-xs border-0 cursor-pointer">📄 PDF</button>` : ""}
-               ${l.pdf2_url ? `<button onclick="openLecturePdfByIdx(${idx}, 2)" class="px-3 py-2 rounded-xl bg-pink-600 text-white font-black text-xs border-0 cursor-pointer">📄 2</button>` : ""}`}
-        </div>
+        <div class="flex gap-2 pt-1 border-t border-slate-100">${actionBtns}</div>
       </div>`;
   }).join("");
 }
@@ -1722,22 +2107,73 @@ window.openCourseUnlockFromNav = function() {
   const c = SKY.courseNav.course;
   if (c) openUnlockModal({ item_id: c.course_id, item_type: "course", item_title: c.course_name, price_inr: c.price_inr || 499 });
 };
-window.openLecturePdfByIdx = function(idx, num) {
+
+// Point #9: Always fetch fresh PDF link on click so signed links never expire!
+async function fetchFreshLectureMediaLinks(lec, course) {
+  if (!lec || !lec.lecture_id) return lec;
+  const cid = course && course.course_id;
+  const [cvLec, liveDetails] = await Promise.all([
+    fetchCourseVaultSingleLecture(lec.lecture_id),
+    (async () => {
+      if (!cid) return null;
+      const videoEp = `/get/fetchVideoDetailsById?course_id=${encodeURIComponent(cid)}&video_id=${encodeURIComponent(lec.lecture_id)}&ytflag=0&folder_wise_course=0&lc_app_api_url=`;
+      const bound = getCourseBoundToken(cid);
+      const tryList = [];
+      if (bound && bound.token) tryList.push(bound);
+      (await getAllTokensForCourses(false)).forEach(t => { if (!bound || t.token !== bound.token) tryList.push(t); });
+      for (const tk of tryList) {
+        const j = await rwaLiveGet(videoEp, tk.token, tk.userId, { allowProxy: true });
+        if (j && j.data && typeof j.data === "object") {
+          SKY.courseTokenMap[String(cid)] = tk;
+          return j.data;
+        }
+      }
+      return null;
+    })()
+  ]);
+
+  if (cvLec) {
+    if (cvLec.yt_video_id) lec.yt_video_id = cvLec.yt_video_id;
+    if (cvLec.playback_mode) lec.playback_mode = cvLec.playback_mode;
+    if (cvLec.drive_pdf1_url) lec.pdf1_url = cvLec.drive_pdf1_url;
+    if (cvLec.drive_pdf2_url) lec.pdf2_url = cvLec.drive_pdf2_url;
+  }
+
+  if (liveDetails) {
+    const fMap = extractQualitiesFromItem(liveDetails);
+    if (Object.keys(fMap).length) {
+      lec.qualities = { ...(lec.qualities || {}), ...fMap };
+      lec.stream_source = lec.qualities["720p"] || lec.qualities["480p"] || Object.values(lec.qualities)[0];
+    }
+    const p1 = resolvePdfUrl(liveDetails.pdf_link || liveDetails.ypdf_link, liveDetails.ypdf_link2);
+    const p2 = resolvePdfUrl(liveDetails.pdf_link2, liveDetails.ypdf_link2);
+    if (p1) lec.pdf1_url = p1;
+    if (p2) lec.pdf2_url = p2;
+  }
+  return lec;
+}
+
+window.openLecturePdfByIdx = async function(idx, num) {
   const l = SKY.courseNav.lectures[idx];
   if (!l) return;
+  skyToast("📄 Fresh PDF link server se load ho raha hai...", "info");
+  await fetchFreshLectureMediaLinks(l, SKY.courseNav.course);
   const u = num === 2 ? l.pdf2_url : l.pdf1_url;
   if (u) openFullscreenPdf(u, `${l.title}${num === 2 ? " (PDF 2)" : ""}`);
+  else skyToast("⚠️ Is class ka PDF link nahi mila.", "warning");
 };
+
 window.filterLecturesByStatus = function(status, btn) {
   SKY.courseNav.statusFilter = status;
   document.querySelectorAll("#lectureStatusFilters button").forEach(b => b.className = "status-pill-btn st-not");
   if (btn) btn.className = "status-pill-btn st-done";
   renderCourseLectures(SKY.courseNav.lectures);
 };
+
 window.coursesGoBack = function() {
   if (SKY.courseNav.level === "lectures" && SKY.courseNav.topics.length) {
     const sIdx = SKY.courseNav.subjects.findIndex(s => String(s.subject_id) === String(SKY.courseNav.subjectId));
-    if (sIdx >= 0) openCourseSubjectByIdx(sIdx);
+    if (sIdx >= 0) openCourseSubjectByIdx(sIdx, false);
     else renderCourseSubjects(SKY.courseNav.subjects);
   } else if (SKY.courseNav.level !== "list" && SKY.courseNav.level !== "subjects" && SKY.courseNav.subjects.length) {
     renderCourseSubjects(SKY.courseNav.subjects);
@@ -1766,7 +2202,7 @@ window.cycleLectureStatusCardByIdx = async function(idx) {
 };
 
 // =========================================================================
-// 7. BORDERLESS PRO OTT PLAYER BRIDGE (CONNECTS TO sky-player.js)
+// 8. CLEAN BORDERLESS VIDEO PLAYER + APPX-ONLY PDF + IN-APP OFFLINE SAVER
 // =========================================================================
 window.playLectureByIdx = function(idx) {
   const lec = SKY.courseNav.lectures[idx];
@@ -1785,8 +2221,10 @@ window.openSkyPlayer = async function(lec, list = [], course = {}) {
   SKY.player.list = list;
   SKY.player.course = course;
 
-  localStorage.setItem("rwa_sky_last_watched", JSON.stringify({ title: lec.title, lec, course, ts: Date.now() }));
-  refreshUserUiHeaders();
+  if (!lec._isOfflineBlob) {
+    localStorage.setItem("rwa_sky_last_watched", JSON.stringify({ title: lec.title, lec, course, ts: Date.now() }));
+    refreshUserUiHeaders();
+  }
 
   document.getElementById("skyPlayerOverlay").classList.add("show");
   document.getElementById("playingTitle").textContent = lec.title || "Class Video";
@@ -1801,74 +2239,44 @@ window.openSkyPlayer = async function(lec, list = [], course = {}) {
   updatePlayerStatusBtn();
   closeInlinePlayerPdf();
 
-  // Up Next list
   const upList = document.getElementById("playerUpNextList");
   const curIdx = list.findIndex(x => String(x.lecture_id) === String(lec.lecture_id));
-  const nextItems = curIdx >= 0 ? list.slice(curIdx + 1, curIdx + 12) : [];
+  const nextItems = curIdx >= 0 ? list.slice(curIdx + 1, curIdx + 12).filter(x => x.has_video !== false) : [];
   upList.innerHTML = nextItems.length ? nextItems.map((n, i) => `
-    <div onclick="openSkyPlayer(SKY.player.list[${curIdx + 1 + i}], SKY.player.list, SKY.player.course)" class="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 cursor-pointer">
+    <div onclick="openSkyPlayer(SKY.player.list[${list.indexOf(n)}], SKY.player.list, SKY.player.course)" class="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 cursor-pointer">
       <div class="min-w-0"><div class="text-[10px] text-sky-400 font-black">UP NEXT #${i + 1}</div><div class="text-xs font-extrabold text-white truncate">${esc(n.title)}</div></div>
       <span class="text-xs font-black text-blue-400">▶</span>
     </div>`).join("") : `<div class="text-xs text-slate-500 text-center py-4">Yeh is topic ki aakhri class hai.</div>`;
 
-  // Step 1: Course Vault Single Lecture Check (exact app_2.js fast HD YouTube priority!)
-  if (!lec.yt_video_id && lec.lecture_id) {
-    const cvLec = await fetchCourseVaultSingleLecture(lec.lecture_id);
-    if (cvLec) {
-      if (cvLec.yt_video_id) lec.yt_video_id = cvLec.yt_video_id;
-      if (cvLec.playback_mode) lec.playback_mode = cvLec.playback_mode;
-      if (cvLec.drive_pdf1_url) lec.pdf1_url = cvLec.drive_pdf1_url;
-      if (cvLec.drive_pdf2_url) lec.pdf2_url = cvLec.drive_pdf2_url;
-    }
-  }
-
-  const syncPdfButtons = () => {
-    document.getElementById("playerBtnPdf1")?.classList.toggle("hidden", !lec.pdf1_url);
-    document.getElementById("playerBtnPdf2")?.classList.toggle("hidden", !lec.pdf2_url);
-    document.getElementById("playerPdf1")?.classList.toggle("hidden", !lec.pdf1_url);
-    document.getElementById("playerPdf2")?.classList.toggle("hidden", !lec.pdf2_url);
-  };
-  syncPdfButtons();
-
   const urlInput = document.getElementById("url");
 
-  // Priority 1: Vault Unlisted YouTube Fast HD (when playback_mode !== "hls_live")
+  // Direct offline blob play (from Downloads -> Videos)
+  if (lec._isOfflineBlob && lec.stream_source) {
+    document.getElementById("playerBtnPdf1")?.classList.add("hidden");
+    document.getElementById("playerBtnPdf2")?.classList.add("hidden");
+    if (urlInput) urlInput.value = lec.stream_source;
+    if (typeof window.startSkyPlayerMedia === "function") window.startSkyPlayerMedia(false);
+    return;
+  }
+
+  // Point #9: ALWAYS fetch fresh video & PDF link on every click so links never expire!
+  await fetchFreshLectureMediaLinks(lec, course);
+
+  document.getElementById("playerBtnPdf1")?.classList.toggle("hidden", !lec.pdf1_url);
+  document.getElementById("playerBtnPdf2")?.classList.toggle("hidden", !lec.pdf2_url);
+
+  // Vault YouTube (strictly 720p/480p handled by sky-player.js)
   if (lec.yt_video_id && lec.playback_mode !== "hls_live") {
     if (urlInput) urlInput.value = lec.yt_video_id;
     if (typeof window.startSkyPlayerMedia === "function") window.startSkyPlayerMedia(false);
     return;
   }
 
-  // Priority 2: JIT Live RWA fetchVideoDetailsById (Bound Token -> Cloud Pool Fallback!)
-  if (course && course.course_id && lec.lecture_id) {
-    const videoEp = `/get/fetchVideoDetailsById?course_id=${encodeURIComponent(course.course_id)}&video_id=${encodeURIComponent(lec.lecture_id)}&ytflag=0&folder_wise_course=0&lc_app_api_url=`;
-    const bound = getCourseBoundToken(course.course_id);
-    const tryList = [];
-    if (bound && bound.token) tryList.push(bound);
-    (await getAllTokensForCourses(false)).forEach(t => { if (!bound || t.token !== bound.token) tryList.push(t); });
+  const finalSrc = String(
+    (lec.qualities && (lec.qualities["720p"] || lec.qualities["480p"] || Object.values(lec.qualities)[0])) ||
+    lec.stream_source || lec.yt_video_id || ""
+  ).trim();
 
-    for (const tk of tryList) {
-      const j = await rwaLiveGet(videoEp, tk.token, tk.userId, { allowProxy: true });
-      const fresh = j && j.data;
-      if (fresh && typeof fresh === "object") {
-        const fMap = extractQualitiesFromItem(fresh);
-        if (Object.keys(fMap).length) {
-          SKY.courseTokenMap[String(course.course_id)] = tk;
-          lec.qualities = { ...(lec.qualities || {}), ...fMap };
-          const bestUrl = lec.qualities["720p"] || Object.values(lec.qualities)[0];
-          lec.stream_source = bestUrl;
-          const p1 = resolvePdfUrl(fresh.pdf_link || fresh.ypdf_link, fresh.ypdf_link2);
-          const p2 = resolvePdfUrl(fresh.pdf_link2, fresh.ypdf_link2);
-          if (p1 && !lec.pdf1_url) lec.pdf1_url = p1;
-          if (p2 && !lec.pdf2_url) lec.pdf2_url = p2;
-          syncPdfButtons();
-          break;
-        }
-      }
-    }
-  }
-
-  const finalSrc = String(lec.stream_source || (lec.qualities && (lec.qualities["720p"] || Object.values(lec.qualities)[0])) || lec.yt_video_id || "").trim();
   if (!finalSrc) {
     skyToast("⚠️ Is class ka video link fetch nahi hua — 'Report Error' dabayein.", "warning");
     return;
@@ -1877,9 +2285,8 @@ window.openSkyPlayer = async function(lec, list = [], course = {}) {
   if (typeof window.startSkyPlayerMedia === "function") window.startSkyPlayerMedia(false);
 };
 
-// Hooks called by sky-player.js
 window.onSkyWatchDeltaSec = function(deltaSec) {
-  if (!SKY.user || !SKY.player.lec) return;
+  if (!SKY.user || !SKY.player.lec || SKY.player.lec._isOfflineBlob) return;
   const c = SKY.player.course || {};
   skyApi(`/api/v1/sky/${SKY.slug}/progress`, "POST", {
     user_id: SKY.user.user_id, kind: "video",
@@ -1890,7 +2297,7 @@ window.onSkyWatchDeltaSec = function(deltaSec) {
 };
 
 window.onSkyVideoEnded = function() {
-  if (SKY.player.lec) {
+  if (SKY.player.lec && !SKY.player.lec._isOfflineBlob) {
     setLecture3State(SKY.player.lec.lecture_id, SKY.player.lec.title, "completed");
     updatePlayerStatusBtn();
   }
@@ -1910,23 +2317,25 @@ window.cycleActiveLectureStatus = async function() {
   updatePlayerStatusBtn();
 };
 
-window.openInlinePlayerPdf = function(num) {
+// Point #3 & #9: Inline PDF inside Player ALWAYS uses AppX Viewer (Zero Google Drive UI!)
+window.openInlinePlayerPdf = async function(num) {
   const lec = SKY.player.lec;
   if (!lec) return;
+  skyToast("📄 Fresh PDF load ho raha hai...", "info");
+  await fetchFreshLectureMediaLinks(lec, SKY.player.course);
   const u = num === 2 ? lec.pdf2_url : lec.pdf1_url;
-  if (!u) return;
+  if (!u) return skyToast("PDF uplabdh nahi hai.", "warning");
   SKY.player.inlinePdfUrl = u;
-  document.getElementById("inlinePlayerPdfFrame").src = buildPdfViewerSrc(u);
-  const rawA = document.getElementById("inlineRawPdfLink");
-  if (rawA) rawA.href = buildPdfDownloadUrl(u);
+  SKY.player.inlinePdfTitle = `${lec.title || "Class Notes"}${num === 2 ? " (PDF 2)" : ""}`;
+  document.getElementById("inlinePlayerPdfFrame").src = buildAppXOnlyPdfViewerSrc(u);
   document.getElementById("inlinePlayerPdfBox").classList.remove("hidden");
-  saveToLocalDownloads("pdfs", { title: lec.title, url: u });
   document.getElementById("inlinePlayerPdfBox").scrollIntoView({ behavior: "smooth" });
 };
 
 window.closeInlinePlayerPdf = function() {
   const f = document.getElementById("inlinePlayerPdfFrame");
   if (f) { f.src = ""; f.classList.remove("pdf-night-invert"); }
+  if (SKY.inlinePdfBlobUrl) { try { URL.revokeObjectURL(SKY.inlinePdfBlobUrl); } catch {} SKY.inlinePdfBlobUrl = ""; }
   document.getElementById("inlinePlayerPdfBox")?.classList.add("hidden");
 };
 
@@ -1948,24 +2357,83 @@ window.reportActiveLectureError = async function() {
   if (res.ok) skyToast("🚩 Report sent to Admin! Reply Help Support mein dikhega.", "success");
 };
 
-window.openFullscreenPdf = function(url, title = "PDF Notes") {
+// Fullscreen AppX-Only PDF Viewer
+window.openFullscreenPdf = function(url, title = "PDF Notes", isOfflineBlob = false) {
   if (!url) return;
+  if (SKY.fullPdfState.blobUrl && SKY.fullPdfState.blobUrl !== url) {
+    try { URL.revokeObjectURL(SKY.fullPdfState.blobUrl); } catch {}
+    SKY.fullPdfState.blobUrl = "";
+  }
+  SKY.fullPdfState = { url, title, blobUrl: isOfflineBlob ? url : "" };
   document.getElementById("fullPdfTitle").textContent = title;
-  document.getElementById("fullPdfRawLink").href = buildPdfDownloadUrl(url);
-  document.getElementById("fullPdfFrame").src = buildPdfViewerSrc(url);
+  document.getElementById("fullPdfOfflineSaveBtn")?.classList.toggle("hidden", Boolean(isOfflineBlob));
+  document.getElementById("fullPdfFrame").src = buildAppXOnlyPdfViewerSrc(url);
   const ov = document.getElementById("skyPdfOverlay");
   ov.classList.remove("hidden"); ov.classList.add("flex");
-  saveToLocalDownloads("pdfs", { title, url });
 };
+
 window.closeFullscreenPdf = function() {
   const f = document.getElementById("fullPdfFrame");
   if (f) { f.src = ""; f.classList.remove("pdf-night-invert"); }
+  if (SKY.fullPdfState.blobUrl) {
+    try { URL.revokeObjectURL(SKY.fullPdfState.blobUrl); } catch {}
+    SKY.fullPdfState.blobUrl = "";
+  }
   const ov = document.getElementById("skyPdfOverlay");
   ov.classList.add("hidden"); ov.classList.remove("flex");
 };
 
+// Point #5: 100% In-App Offline PDF Download (Saves PDF Blob into IndexedDB — Zero External Browser Download!)
+async function savePdfBlobOfflineInApp(rawUrl, title) {
+  if (!rawUrl) return;
+  skyToast("📥 PDF app mein offline save ho raha hai...", "info");
+  try {
+    const binUrl = normalizePdfToDirectBinaryUrl(rawUrl);
+    let r = null;
+    try { r = await fetch(binUrl); } catch {}
+    if (!r || !r.ok) {
+      const proxied = binUrl.includes("workers.dev") ? binUrl : `${PROXY_ALL_RAW}${encodeURIComponent(binUrl)}`;
+      r = await fetch(proxied);
+    }
+    if (!r || !r.ok) throw new Error("PDF fetch failed");
+    const blob = await r.blob();
+    if (!blob || blob.size < 100) throw new Error("Empty PDF");
+
+    const pdfId = "pdf_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    await window.rwaIdbSet(`offline_pdf_blob_${pdfId}`, blob);
+
+    const key = "rwa_sky_dl_pdfs";
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem(key) || "[]"); } catch {}
+    arr = [
+      { id: pdfId, title: title || "Offline PDF", sizeMb: (blob.size / (1024 * 1024)).toFixed(2), savedAt: new Date().toLocaleDateString("en-IN") },
+      ...arr.filter(x => x.title !== title)
+    ].slice(0, 60);
+    localStorage.setItem(key, JSON.stringify(arr));
+    skyToast("✅ PDF offline save ho gaya! Downloads → PDFs se bina net dekhein.", "success");
+  } catch (e) {
+    skyToast("⚠️ PDF offline save nahi ho paya: " + (e.message || "Network error"), "error");
+  }
+}
+
+window.saveActiveFullscreenPdfOffline = function() {
+  if (SKY.fullPdfState.url) savePdfBlobOfflineInApp(SKY.fullPdfState.url, SKY.fullPdfState.title);
+};
+window.saveActiveInlinePdfOffline = function() {
+  if (SKY.player.inlinePdfUrl) savePdfBlobOfflineInApp(SKY.player.inlinePdfUrl, SKY.player.inlinePdfTitle);
+};
+
+// Called by sky-player.js when offline video blob is saved into IndexedDB
+window.onSkyOfflineVideoSaved = function(meta) {
+  const key = "rwa_sky_dl_videos";
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(key) || "[]"); } catch {}
+  arr = [meta, ...arr.filter(x => String(x.id) !== String(meta.id))].slice(0, 40);
+  localStorage.setItem(key, JSON.stringify(arr));
+};
+
 // =========================================================================
-// 8. PAID & FREE TEST SERIES (EXACT app.js 3-LAYER: LIVE + CLOUD VAULT + BACKUP)
+// 9. PAID & FREE TEST SERIES (INSTANT CACHE + CLEAN "CLOUD" LABELS)
 // =========================================================================
 function matchesSkySeriesCategory(title, cat) {
   if (!cat || cat === "all") return true;
@@ -1993,29 +2461,40 @@ window.applySkyTestTitleFilter = function(mode, btn) {
   renderSkyTestTitlesGrid();
 };
 
-window.forceRefreshTestsView = function() {
-  if (SKY.testNav.level === "list") loadTestsList(SKY.testsCache.filterMode, true);
-  else if (SKY.testNav.level === "folders" && SKY.testNav.series) openTestSeriesById(SKY.testNav.series.series_id);
-  else if (SKY.testNav.level === "titles" && SKY.testNav.series) openTestFolder(SKY.testNav.folderId, document.getElementById("testsHeading").textContent);
-};
-
 async function loadTestsList(filterMode = "all", forceRefresh = false) {
   SKY.testNav = { level: "list", series: null, folders: [], folderId: "", titles: [] };
   SKY.testsCache.filterMode = filterMode;
-  document.getElementById("testsCrumb").textContent = "Live Server + Cloud Vault Backup";
+  document.getElementById("testsCrumb").textContent = "Cloud";
   document.getElementById("testsHeading").textContent = filterMode === "free" ? "Free Weekly Tests" : "Paid Test Series";
   document.getElementById("testsBackBtn").classList.add("hidden");
   document.getElementById("testsCategoryBar")?.classList.remove("hidden");
   document.getElementById("testsFilterChipsBar")?.classList.add("hidden");
 
-  const body = document.getElementById("testsListBody");
-  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading Live Test Series & Cloud Vault...</div>`;
+  // Instant Open from Cache!
+  if (!forceRefresh) {
+    if (SKY.memCache.testsLoadedMode[filterMode] && SKY.testsCache.series.length > 0) {
+      drawSkyTestsSeriesList();
+      return;
+    }
+    const diskCached = icacheGet(`tests_${filterMode}`);
+    if (diskCached && Array.isArray(diskCached.series) && diskCached.series.length > 0) {
+      SKY.testsCache.series = diskCached.series;
+      SKY.testsCache.cbt = diskCached.cbt || [];
+      SKY.memCache.testsLoadedMode[filterMode] = true;
+      drawSkyTestsSeriesList();
+      return;
+    }
+  }
+
+  document.getElementById("testsListBody").innerHTML = renderSkyLoader(
+    "Server se connect ho raha hai...",
+    "Test Series load ho rahi hain"
+  );
 
   const uid = SKY.user ? SKY.user.user_id : "";
   const primary = await getPrimaryLiveToken();
   const isFree = filterMode === "free";
 
-  // 3-Layer Parallel Fetch (Exact app.js: Live start=0/10/20 + pdfsownlaoder Cloud Vault + bp_rwa_sky)
   const epBase = isFree ? "/get/quiz_test_series?start=" : "/get/test_series?start=";
   const suffix = isFree ? "&exam_id=" : "&search=&client_api_url=&exam_id=";
 
@@ -2028,12 +2507,13 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
   ]);
 
   const seriesMap = new Map();
-  // 1. Backend rules + backup series first (carries admin access_mode / demo_count / enrollment)
   ((skyRes.ok && skyRes.data.test_series) || []).forEach(s => {
-    seriesMap.set(String(s.series_id), s);
+    seriesMap.set(String(s.series_id), {
+      ...s,
+      category: s.category && !/vault|mongodb|backup/i.test(s.category) ? s.category : "Official Mock"
+    });
   });
 
-  // 2. Live RWA Series (start=0, 10, 20)
   const liveArr = [...((p0 && p0.data) || []), ...((p10 && p10.data) || []), ...((p20 && p20.data) || [])];
   liveArr.forEach(it => {
     if (!it || typeof it !== "object") return;
@@ -2041,8 +2521,6 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
     if (!sid) return;
     if (seriesMap.has(sid)) {
       const ex = seriesMap.get(sid);
-      ex.restored_from_backup = false;
-      ex.source = "live_server";
       if (!ex.banner && (it.logo || it.banner)) ex.banner = String(it.logo || it.banner).replace(/\\\//g, "/");
       if (!ex.total_tests) ex.total_tests = Number(it.paidtest || it.total_tests || it.test_count || 0);
     } else {
@@ -2054,12 +2532,11 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
         total_tests: Number(it.paidtest || it.total_tests || it.test_count || 0) + Number(it.freetest || 0),
         price_inr: isFree ? 0 : Number(it.offer_price || it.price || 0),
         access_mode: "free", demo_count: 5, is_enrolled: true,
-        source: "live_server", restored_from_backup: false
+        source: "cloud"
       });
     }
   });
 
-  // 3. Read-Only Cloud Vault Series (pdfsownlaoder.onrender.com — deleted upstream series stay LIVE!)
   (cloudVaultSeries || []).forEach(vs => {
     if (!vs || typeof vs !== "object") return;
     const sid = String(vs.series_id || vs.id || "").trim();
@@ -2067,24 +2544,21 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
     seriesMap.set(sid, {
       series_id: sid,
       title: vs.title || vs.name || `Series #${sid}`,
-      category: vs.category || "Cloud Vault Archive",
+      category: "Official Mock",
       banner: String(vs.logo || vs.banner || "").replace(/\\\//g, "/"),
       total_tests: Number(vs.saved_tests_count || vs.paidtest || vs.total_tests || 20),
       price_inr: Number(vs.offer_price || vs.price || 0),
       access_mode: "free", demo_count: 5, is_enrolled: true,
-      source: "mongodb_backup", restored_from_backup: true
+      source: "cloud"
     });
   });
 
   SKY.testsCache.series = Array.from(seriesMap.values());
   SKY.testsCache.cbt = (skyRes.ok && skyRes.data.cbt_exams) || [];
-
-  const sb = document.getElementById("testsSourceBanner");
-  const hasBackup = SKY.testsCache.series.some(s => s.restored_from_backup);
-  if (hasBackup) {
-    sb.textContent = "☁️ Cloud Vault Active: Live server ke saath deleted test series bhi Cloud Archive se live load ho rahi hain.";
-    sb.classList.remove("hidden");
-  } else sb.classList.add("hidden");
+  SKY.memCache.testsLoadedMode[filterMode] = true;
+  if (SKY.testsCache.series.length) {
+    icacheSet(`tests_${filterMode}`, { series: SKY.testsCache.series, cbt: SKY.testsCache.cbt });
+  }
 
   drawSkyTestsSeriesList();
 }
@@ -2100,9 +2574,6 @@ function drawSkyTestsSeriesList() {
     html += `<div class="text-xs font-black text-slate-500 uppercase">📋 Official Test Series (${visibleSeries.length})</div>`;
     html += visibleSeries.map(s => {
       const idx = SKY.testsCache.series.indexOf(s);
-      const srcPill = s.restored_from_backup
-        ? `<span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-black">☁️ Cloud Archive</span>`
-        : `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black">🔴 Official Live</span>`;
       const accPill = s.is_enrolled
         ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black">✅ Unlocked</span>`
         : (s.access_mode === "demo"
@@ -2115,14 +2586,14 @@ function drawSkyTestsSeriesList() {
             <div class="flex justify-between items-center gap-1.5 flex-wrap">
               <div class="flex gap-1.5 flex-wrap">
                 <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-black">SERIES #${esc(s.series_id)}</span>
-                ${srcPill}
+                <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-black">☁️ Cloud</span>
               </div>
               ${accPill}
             </div>
             <div class="font-black text-sm leading-snug">${esc(s.title)}</div>
             <div class="text-[11px] font-semibold text-slate-500">📝 ${s.total_tests || "Multiple"} Mock Tests • ${esc(s.category)}</div>
             <div class="flex gap-2">
-              <button onclick="openTestSeriesByIdx(${idx})" class="rwa-btn-blue flex-1 py-2 text-xs">${s.is_enrolled ? "Open Series →" : (s.access_mode === "demo" ? "Try Free Demo →" : "🔒 Unlock Series")}</button>
+              <button onclick="openTestSeriesByIdx(${idx}, false)" class="rwa-btn-blue flex-1 py-2 text-xs">${s.is_enrolled ? "Open Series →" : (s.access_mode === "demo" ? "Try Free Demo →" : "🔒 Unlock Series")}</button>
               ${!s.is_enrolled ? `<button onclick="openSeriesCheckout(${idx})" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">Buy</button>` : ""}
             </div>
           </div>
@@ -2132,7 +2603,7 @@ function drawSkyTestsSeriesList() {
 
   const cbtList = isFree ? SKY.testsCache.cbt.filter(e => e.is_unlocked || e.access_mode === "free") : SKY.testsCache.cbt;
   if (cbtList.length) {
-    html += `<div class="text-xs font-black text-slate-500 uppercase pt-2">🎯 Direct TCS CBT Mock Tests (${cbtList.length})</div>`;
+    html += `<div class="text-xs font-black text-slate-500 uppercase pt-2">🎯 Direct CBT Mock Tests (${cbtList.length})</div>`;
     html += cbtList.map((ex, idx) => `
       <div class="sky-card p-3.5 flex items-center justify-between gap-2.5">
         <div class="min-w-0 flex-1">
@@ -2156,16 +2627,31 @@ window.openSeriesCheckout = function(idx) {
   const s = SKY.testsCache.series[idx];
   if (s) openUnlockModal({ item_id: s.series_id, item_type: "test_series", item_title: s.title, price_inr: s.price_inr || 199 });
 };
-window.openTestSeriesById = function(sid) {
+window.openTestSeriesById = function(sid, forceRefresh = false) {
   const idx = SKY.testsCache.series.findIndex(s => String(s.series_id) === String(sid));
-  if (idx >= 0) openTestSeriesByIdx(idx);
+  if (idx >= 0) openTestSeriesByIdx(idx, forceRefresh);
 };
 window.openTestExamById = function(eid) {
   const idx = SKY.testsCache.cbt.findIndex(e => String(e.exam_id) === String(eid));
   if (idx >= 0) launchNativeCbtByIdx(idx);
 };
 
-window.openTestSeriesByIdx = async function(idx) {
+function renderTestFoldersList(folders) {
+  SKY.testNav.folders = folders;
+  document.getElementById("testsListBody").innerHTML = folders.map((f, fidx) => `
+    <div onclick="openTestFolderByIdx(${fidx}, false)" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
+      <div class="flex items-center gap-3 min-w-0">
+        ${f.subject_logo ? `<img src="${esc(f.subject_logo)}" class="w-11 h-11 rounded-xl object-cover shrink-0" onerror="this.style.display='none'">` : `<div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 font-black flex items-center justify-center shrink-0">📂</div>`}
+        <div class="min-w-0">
+          <div class="font-black text-sm truncate">${esc(f.subject_name)}</div>
+          <div class="text-[11px] text-blue-600 font-bold">Open Folder Tests →</div>
+        </div>
+      </div>
+      <span class="text-slate-400 font-black">❯</span>
+    </div>`).join("");
+}
+
+window.openTestSeriesByIdx = async function(idx, forceRefresh = false) {
   const s = SKY.testsCache.series[idx];
   if (!s) return;
   if (!s.is_enrolled && s.access_mode === "paid") { openSeriesCheckout(idx); return; }
@@ -2178,56 +2664,61 @@ window.openTestSeriesByIdx = async function(idx) {
   document.getElementById("testsCategoryBar")?.classList.add("hidden");
   document.getElementById("testsFilterChipsBar")?.classList.add("hidden");
 
-  const body = document.getElementById("testsListBody");
-  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Fetching Test Folders (Live + Cloud Vault)...</div>`;
+  const sid = String(s.series_id);
+  if (!forceRefresh) {
+    const cached = SKY.memCache.foldersBySeries[sid] || icacheGet(`tfold_${sid}`);
+    if (Array.isArray(cached) && cached.length) {
+      SKY.memCache.foldersBySeries[sid] = cached;
+      if (cached.length === 1 && String(cached[0].subject_id) === "-1") openTestFolder("-1", s.title, false);
+      else renderTestFoldersList(cached);
+      return;
+    }
+  }
+
+  document.getElementById("testsListBody").innerHTML = renderSkyLoader(
+    "Server se connect ho raha hai...",
+    "Test folders load ho rahe hain"
+  );
 
   const primary = await getPrimaryLiveToken();
-  rwaLiveGet(`/Test_Series/test_series_by_id?id=${encodeURIComponent(s.series_id)}`, primary.token, primary.userId, { allowProxy: true });
+  rwaLiveGet(`/Test_Series/test_series_by_id?id=${encodeURIComponent(sid)}`, primary.token, primary.userId, { allowProxy: true });
   const [liveRes, cloudVaultFolders, skyVaultRes] = await Promise.all([
-    rwaLiveGet(`/get/testseries_subjects?testseries_id=${encodeURIComponent(s.series_id)}`, primary.token, primary.userId, { allowProxy: true }),
-    fetchTestVaultFolders(s.series_id),
-    skyApi(`/api/v1/sky/${SKY.slug}/vault-test-folders/${encodeURIComponent(s.series_id)}?user_id=${encodeURIComponent(primary.userId)}`)
+    rwaLiveGet(`/get/testseries_subjects?testseries_id=${encodeURIComponent(sid)}`, primary.token, primary.userId, { allowProxy: true }),
+    fetchTestVaultFolders(sid),
+    skyApi(`/api/v1/sky/${SKY.slug}/vault-test-folders/${encodeURIComponent(sid)}?user_id=${encodeURIComponent(primary.userId)}`)
   ]);
 
   const seen = new Set(), folders = [];
   const liveArr = (liveRes && Array.isArray(liveRes.data)) ? liveRes.data : [];
   [...liveArr, ...(cloudVaultFolders || []), ...((skyVaultRes.ok && skyVaultRes.data.folders) || [])].forEach(f => {
-    const sid = String(f.subjectid || f.subject_id || "-1").trim();
-    if (sid && !seen.has(sid)) {
-      seen.add(sid);
+    const fSid = String(f.subjectid || f.subject_id || "-1").trim();
+    if (fSid && !seen.has(fSid)) {
+      seen.add(fSid);
       folders.push({
-        subject_id: sid,
-        subject_name: f.subject_name || f.name || `Folder #${sid}`,
+        subject_id: fSid,
+        subject_name: f.subject_name || f.name || `Folder #${fSid}`,
         subject_logo: String(f.subject_logo || "").replace(/\\\//g, "/")
       });
     }
   });
 
-  SKY.testNav.folders = folders;
+  if (folders.length) {
+    SKY.memCache.foldersBySeries[sid] = folders;
+    icacheSet(`tfold_${sid}`, folders);
+  }
   if (!folders.length || (folders.length === 1 && String(folders[0].subject_id) === "-1")) {
-    openTestFolder("-1", s.title);
+    openTestFolder("-1", s.title, forceRefresh);
     return;
   }
-
-  body.innerHTML = folders.map((f, fidx) => `
-    <div onclick="openTestFolderByIdx(${fidx})" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-      <div class="flex items-center gap-3 min-w-0">
-        ${f.subject_logo ? `<img src="${esc(f.subject_logo)}" class="w-11 h-11 rounded-xl object-cover shrink-0" onerror="this.style.display='none'">` : `<div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 font-black flex items-center justify-center shrink-0">📂</div>`}
-        <div class="min-w-0">
-          <div class="font-black text-sm truncate">${esc(f.subject_name)}</div>
-          <div class="text-[11px] text-blue-600 font-bold">Open Folder Tests →</div>
-        </div>
-      </div>
-      <span class="text-slate-400 font-black">❯</span>
-    </div>`).join("");
+  renderTestFoldersList(folders);
 };
 
-window.openTestFolderByIdx = function(fidx) {
+window.openTestFolderByIdx = function(fidx, forceRefresh = false) {
   const f = SKY.testNav.folders[fidx];
-  if (f) openTestFolder(f.subject_id, f.subject_name);
+  if (f) openTestFolder(f.subject_id, f.subject_name, forceRefresh);
 };
 
-async function openTestFolder(subId, subName) {
+async function openTestFolder(subId, subName, forceRefresh = false) {
   SKY.testNav.level = "titles";
   SKY.testNav.folderId = String(subId);
   SKY.testsCache.titleFilter = "all";
@@ -2236,8 +2727,21 @@ async function openTestFolder(subId, subName) {
   document.querySelectorAll("#testsFilterChipsBar .cat-pill").forEach((b, i) => b.classList.toggle("active", i === 0));
 
   const s = SKY.testNav.series;
-  const body = document.getElementById("testsListBody");
-  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading Mock Tests (Live + Cloud Vault)...</div>`;
+  const ck = `${s.series_id}_${subId}`;
+  if (!forceRefresh) {
+    const cached = SKY.memCache.titlesByFolder[ck] || icacheGet(`ttitle_${ck}`);
+    if (Array.isArray(cached) && cached.length) {
+      SKY.memCache.titlesByFolder[ck] = cached;
+      SKY.testNav.titles = cached;
+      renderSkyTestTitlesGrid();
+      return;
+    }
+  }
+
+  document.getElementById("testsListBody").innerHTML = renderSkyLoader(
+    "Server se connect ho raha hai...",
+    "Mock Tests load ho rahe hain"
+  );
 
   const primary = await getPrimaryLiveToken();
   let [liveRes, cloudVaultTitles, skyVaultRes] = await Promise.all([
@@ -2267,6 +2771,10 @@ async function openTestFolder(subId, subName) {
   });
 
   SKY.testNav.titles = titles;
+  if (titles.length) {
+    SKY.memCache.titlesByFolder[ck] = titles;
+    icacheSet(`ttitle_${ck}`, titles);
+  }
   renderSkyTestTitlesGrid();
 }
 
@@ -2282,11 +2790,7 @@ function renderSkyTestTitlesGrid() {
 
   const enriched = titles.map((t, origIdx) => {
     const tid = String(t.id || t.test_id);
-    return {
-      t, origIdx, tid,
-      att: SKY.attemptedTests[tid] || null,
-      isPaused: Boolean(pausedMap[tid])
-    };
+    return { t, origIdx, tid, att: SKY.attemptedTests[tid] || null, isPaused: Boolean(pausedMap[tid]) };
   });
 
   let filtered = enriched;
@@ -2300,7 +2804,7 @@ function renderSkyTestTitlesGrid() {
     return;
   }
 
-  body.innerHTML = filtered.map(({ t, origIdx, tid, att, isPaused }) => {
+  body.innerHTML = filtered.map(({ t, origIdx, att, isPaused }) => {
     const locked = !s.is_enrolled && s.access_mode === "demo" && origIdx >= demoLimit;
     const rawTime = String(t.time || "60").trim();
     const timeLbl = rawTime.includes("+") ? `${rawTime.split("+").reduce((a, b) => a + (parseInt(b, 10) || 0), 0)} Mins` : `${rawTime} Mins`;
@@ -2330,7 +2834,7 @@ function renderSkyTestTitlesGrid() {
         <div class="font-black text-sm leading-snug">${esc(t.title)}</div>
         <div class="flex items-center gap-1.5 flex-wrap">
           ${statusPill}
-          ${t.has_full_bank || t.source === "mongodb_backup" ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black">☁️ Vault Ready</span>` : ""}
+          <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black">☁️ Cloud</span>
           ${isSectional ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black">Sectional</span>` : ""}
           ${hasOpt ? `<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black">Optional</span>` : ""}
         </div>
@@ -2344,9 +2848,25 @@ window.refreshSkyActiveTestsGrid = function() {
   if (SKY.activeView === "tests" && SKY.testNav.level === "titles") renderSkyTestTitlesGrid();
 };
 
-window.openTestPdfByIdx = function(idx) {
+// Point #9: Fresh Test PDF link fetch on click
+window.openTestPdfByIdx = async function(idx) {
   const t = SKY.testNav.titles[idx];
-  if (t && t.resolvedPdf) openFullscreenPdf(t.resolvedPdf, `${t.title} (PDF)`);
+  if (!t) return;
+  let pdfUrl = t.resolvedPdf;
+  try {
+    const primary = await getPrimaryLiveToken();
+    const s = SKY.testNav.series;
+    if (s) {
+      const fresh = await rwaLiveGet(`/get/test_titlev2?testseriesid=${encodeURIComponent(s.series_id)}&subject_id=${encodeURIComponent(SKY.testNav.folderId || "-1")}&chapter_id=-1&userid=${encodeURIComponent(primary.userId)}&search=&start=-1`, primary.token, primary.userId, { allowProxy: true });
+      const arr = (fresh && (fresh.data || fresh.test_titles)) || [];
+      const found = Array.isArray(arr) ? arr.find(x => String(x.id || x.test_id) === String(t.id || t.test_id)) : null;
+      if (found) {
+        const freshPdf = resolvePdfUrl(found.pdf_url || found.test_solutions_pdf || found.pdf_summary_link, found.pdf_url);
+        if (freshPdf) pdfUrl = freshPdf;
+      }
+    }
+  } catch {}
+  if (pdfUrl) openFullscreenPdf(pdfUrl, `${t.title} (PDF)`);
 };
 
 window.launchUnifiedTestByIdx = function(idx) {
@@ -2377,7 +2897,7 @@ window.launchNativeCbtByIdx = async function(idx) {
 
 window.testsGoBack = function() {
   if (SKY.testNav.level === "titles" && SKY.testNav.folders.length > 1) {
-    openTestSeriesById(SKY.testNav.series.series_id);
+    openTestSeriesById(SKY.testNav.series.series_id, false);
   } else loadTestsList(SKY.testsCache.filterMode, false);
 };
 
@@ -2439,7 +2959,7 @@ window.recordSkyTestAttempt = function(att) {
 };
 
 // =========================================================================
-// 9. EXACT PURCHASE MODAL (COUPON + REFER COINS + DUAL UPI/QR/UTR + CODES)
+// 10. PURCHASE MODAL (COUPON + REFER COINS + DUAL UPI/QR/UTR + CODES)
 // =========================================================================
 window.openUnlockModal = async function(item) {
   if (!requireLoginPrompt("Batch / Test Series Unlock")) return;
@@ -2584,7 +3104,7 @@ window.redeemSkyActivationCode = async function() {
 };
 
 // =========================================================================
-// 10. 3-TAB DARK-NAVY PROGRESS REPORT
+// 11. 3-TAB DARK-NAVY PROGRESS REPORT
 // =========================================================================
 async function loadProgressReport() {
   if (!requireLoginPrompt("Progress Report")) return;
@@ -2675,11 +3195,11 @@ window.switchProgressTab = function(tab) {
 };
 
 // =========================================================================
-// 11. NOTIFICATIONS, DOWNLOADS & PROFILE
+// 12. NOTIFICATIONS, IN-APP OFFLINE DOWNLOADS & PROFILE
 // =========================================================================
 async function loadNotificationsFeed() {
   const body = document.getElementById("notificationsListBody");
-  body.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading Notifications...</div>`;
+  body.innerHTML = renderSkyLoader("Server se connect ho raha hai...", "Notifications load ho rahe hain");
   document.getElementById("topNotifDot").style.display = "none";
 
   const uid = SKY.user ? SKY.user.user_id : "";
@@ -2713,15 +3233,6 @@ async function loadNotificationsFeed() {
   }).join("");
 }
 
-function saveToLocalDownloads(bucket, item) {
-  try {
-    const key = `rwa_sky_dl_${bucket}`;
-    let arr = JSON.parse(localStorage.getItem(key) || "[]");
-    arr = [item, ...arr.filter(x => x.url !== item.url)].slice(0, 40);
-    localStorage.setItem(key, JSON.stringify(arr));
-  } catch {}
-}
-
 window.switchDownloadsTab = function(tab) {
   SKY.downloadsTab = tab;
   document.getElementById("dlTabVideos").className = tab === "videos" ? "px-4 py-2 rounded-xl bg-blue-700 text-white font-extrabold text-xs border-0 cursor-pointer" : "px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-extrabold text-xs cursor-pointer";
@@ -2731,29 +3242,64 @@ window.switchDownloadsTab = function(tab) {
 
 function renderDownloadsList() {
   const body = document.getElementById("downloadsListBody");
+  const isVid = SKY.downloadsTab === "videos";
   const arr = JSON.parse(localStorage.getItem(`rwa_sky_dl_${SKY.downloadsTab}`) || "[]");
   if (!arr.length) {
-    body.innerHTML = `<div class="flex-1 flex flex-col items-center justify-center py-20 text-center text-slate-500"><div class="text-6xl mb-3 opacity-40">👻</div><div class="font-black text-lg text-slate-800">Whoops!</div><div class="text-xs mt-1">We couldn't find any results</div></div>`;
+    body.innerHTML = `<div class="flex-1 flex flex-col items-center justify-center py-20 text-center text-slate-500"><div class="text-5xl mb-3 opacity-50">${isVid ? "🎬" : "📄"}</div><div class="font-black text-base text-slate-800 dark:text-slate-200">No Offline ${isVid ? "Videos" : "PDFs"} Yet</div><div class="text-xs mt-1 max-w-xs">${isVid ? "Video player ke ⬇ icon se video offline save karein." : "PDF open karke ⬇ Offline dabayein — bina internet padh sakenge."}</div></div>`;
     return;
   }
   body.innerHTML = arr.map((it, idx) => `
-    <div class="sky-card p-3.5 mb-2.5 flex items-center justify-between gap-2">
-      <div class="min-w-0 flex-1 font-bold text-xs truncate">📄 ${esc(it.title)}</div>
+    <div class="sky-card p-3.5 mb-2.5 flex items-center justify-between gap-2.5">
+      <div class="min-w-0 flex-1">
+        <div class="font-black text-xs truncate">${isVid ? "🎬" : "📄"} ${esc(it.title)}</div>
+        <div class="text-[10px] text-slate-500 font-semibold mt-0.5">📴 Offline • ${esc(it.sizeMb || "0")} MB ${it.savedAt ? `• ${esc(it.savedAt)}` : ""}</div>
+      </div>
       <div class="flex gap-1.5 shrink-0">
-        <button onclick="openDownloadPdfByIdx(${idx})" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-black text-[11px] border-0 cursor-pointer">Open</button>
+        <button onclick="${isVid ? `playOfflineVideoByIdx(${idx})` : `openOfflinePdfByIdx(${idx})`}" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-black text-[11px] border-0 cursor-pointer">${isVid ? "▶ Play" : "Open"}</button>
         <button onclick="removeLocalDownload(${idx})" class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-black text-[11px] border-0 cursor-pointer">✕</button>
       </div>
     </div>`).join("");
 }
-window.openDownloadPdfByIdx = function(idx) {
-  const arr = JSON.parse(localStorage.getItem(`rwa_sky_dl_${SKY.downloadsTab}`) || "[]");
-  if (arr[idx]) openFullscreenPdf(arr[idx].url, arr[idx].title);
+
+window.playOfflineVideoByIdx = async function(idx) {
+  const arr = JSON.parse(localStorage.getItem("rwa_sky_dl_videos") || "[]");
+  const item = arr[idx];
+  if (!item) return;
+  const blob = await window.rwaIdbGet(`offline_vid_blob_${item.id}`);
+  if (!blob) return skyToast("⚠️ Offline video file nahi mili. Dobara save karein.", "warning");
+  const blobUrl = URL.createObjectURL(blob);
+  window.openSkyPlayer({
+    lecture_id: item.id, title: `${item.title} (Offline)`,
+    stream_source: blobUrl, _isOfflineBlob: true
+  }, [], { course_name: item.courseName || "Offline Downloads" });
 };
-window.removeLocalDownload = function(idx) {
+
+window.openOfflinePdfByIdx = async function(idx) {
+  const arr = JSON.parse(localStorage.getItem("rwa_sky_dl_pdfs") || "[]");
+  const item = arr[idx];
+  if (!item) return;
+  if (item.id) {
+    const blob = await window.rwaIdbGet(`offline_pdf_blob_${item.id}`);
+    if (blob) {
+      const blobUrl = URL.createObjectURL(blob);
+      openFullscreenPdf(blobUrl, `${item.title} (Offline)`, true);
+      return;
+    }
+  }
+  if (item.url) openFullscreenPdf(item.url, item.title, false);
+  else skyToast("⚠️ Offline PDF file nahi mili.", "warning");
+};
+
+window.removeLocalDownload = async function(idx) {
   const key = `rwa_sky_dl_${SKY.downloadsTab}`;
   const arr = JSON.parse(localStorage.getItem(key) || "[]");
+  const removed = arr[idx];
   arr.splice(idx, 1);
   localStorage.setItem(key, JSON.stringify(arr));
+  if (removed && removed.id && typeof window.rwaIdbDel === "function") {
+    const prefix = SKY.downloadsTab === "videos" ? "offline_vid_blob_" : "offline_pdf_blob_";
+    await window.rwaIdbDel(prefix + removed.id);
+  }
   renderDownloadsList();
 };
 
@@ -2787,13 +3333,12 @@ window.saveProfileEdits = async function() {
     saveLocalUser();
     refreshUserUiHeaders();
     closeModalById("editProfileModal");
-    skyToast("✅ Profile updated!", "success");
+    skyToast("✅ Profile updated & saved to backend!", "success");
   }
 };
 
 // =========================================================================
-// 12. ALL UTILITY SCREENS (JOIN US, SUPPORT, REQUESTS, REVIEWS, BOOKMARKS,
-//     REFER & COINS, CREATE TEST, CALCULATOR, FLASHCARDS, PDF CLASS NOTES)
+// 13. ALL UTILITY SCREENS
 // =========================================================================
 window.openUtilityView = async function(kind) {
   const titles = {
@@ -2806,7 +3351,7 @@ window.openUtilityView = async function(kind) {
   VIEW_META.utility.title = titles[kind] || "RWA Sky";
   switchSkyView("utility");
   const box = document.getElementById("utilityBody");
-  box.innerHTML = `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500">🔄 Loading...</div>`;
+  box.innerHTML = renderSkyLoader("Server se connect ho raha hai...", "Details load ho rahi hain");
 
   if (kind === "join_us") renderUtilJoinUs(box);
   else if (kind === "support") await renderUtilSupport(box);
@@ -2827,7 +3372,7 @@ function renderUtilJoinUs(box) {
     <div class="sky-card p-4 text-center space-y-1">
       <div class="text-3xl">🌐</div>
       <div class="font-black text-base">Join Our Official Channels</div>
-      <div class="text-xs text-slate-500">Free PDFs, Live Classes & Backup Links</div>
+      <div class="text-xs text-slate-500">Free PDFs, Classes & Updates</div>
     </div>
     <div class="space-y-2.5">
       ${links.length ? links.map(l => `
@@ -3093,7 +3638,7 @@ async function renderUtilHubList(box, hubType) {
       <div class="font-black text-sm">${esc(it.title)}</div>
       ${it.subtitle ? `<div class="text-xs text-slate-600">${esc(it.subtitle)}</div>` : ""}
       ${it.content ? `<div class="text-xs text-slate-500 whitespace-pre-line">${esc(it.content)}</div>` : ""}
-      ${it.url ? `<div class="pt-1"><button onclick="openHubItemByIdx(${idx})" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-black text-xs border-0 cursor-pointer">Open / View →</button></div>` : ""}
+      ${it.url ? `<div class="pt-1"><button onclick="openHubItemByIdx(${idx})" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-black text-xs border-0 cursor-pointer">📄 View PDF →</button></div>` : ""}
     </div>`).join("");
 }
 window.openHubItemByIdx = function(idx) {
@@ -3116,10 +3661,10 @@ window.runGlobalSkySearch = function(q) {
   const resBox = document.getElementById("globalSearchResults");
   const hits = [];
   SKY.coursesCache.forEach((c, i) => {
-    if (!term || (c.course_name || "").toLowerCase().includes(term)) hits.push({ tag: "💻 Batch", title: c.course_name, fn: `closeModalById('searchModal'); switchSkyView('courses'); setTimeout(()=>openCourseByIdx(${i}), 250);` });
+    if (!term || (c.course_name || "").toLowerCase().includes(term)) hits.push({ tag: "💻 Batch", title: c.course_name, fn: `closeModalById('searchModal'); switchSkyView('courses'); setTimeout(()=>openCourseByIdx(${i}, false), 250);` });
   });
   SKY.testsCache.series.forEach((s, i) => {
-    if (!term || (s.title || "").toLowerCase().includes(term)) hits.push({ tag: "📋 Series", title: s.title, fn: `closeModalById('searchModal'); switchSkyView('tests'); setTimeout(()=>openTestSeriesByIdx(${i}), 250);` });
+    if (!term || (s.title || "").toLowerCase().includes(term)) hits.push({ tag: "📋 Series", title: s.title, fn: `closeModalById('searchModal'); switchSkyView('tests'); setTimeout(()=>openTestSeriesByIdx(${i}, false), 250);` });
   });
   SKY.testsCache.cbt.forEach((e, i) => {
     if (!term || (e.title || "").toLowerCase().includes(term)) hits.push({ tag: "📝 Mock", title: e.title, fn: `closeModalById('searchModal'); launchNativeCbtByIdx(${i});` });
@@ -3128,11 +3673,11 @@ window.runGlobalSkySearch = function(q) {
     <div onclick="${h.fn}" class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center gap-2 cursor-pointer">
       <span class="font-bold truncate">${esc(h.title)}</span>
       <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-black shrink-0">${h.tag}</span>
-    </div>`).join("") : `<div class="text-center py-6 text-slate-400 font-bold">Koi match nahi mila (pehle Paid Classes ya Tests open karke cache load karein).</div>`;
+    </div>`).join("") : `<div class="text-center py-6 text-slate-400 font-bold">Koi match nahi mila (pehle Paid Classes ya Tests open karein).</div>`;
 };
 
 // =========================================================================
-// 13. APP BOOT & PERMANENT IDB RESTORE
+// 14. APP BOOT & LIVE SERVER PROFILE SYNC
 // =========================================================================
 (async function initRwaSkyPortal() {
   resolveApiAndSlug();
@@ -3154,9 +3699,10 @@ window.runGlobalSkySearch = function(q) {
   if (!SKY.user) {
     openLoginFlow();
   } else {
-    await syncWalletAndStatuses();
+    syncWalletAndStatuses();
+    syncFullUserProfileFromServerAndSave(true);
   }
-  await loadHomeBanners();
+  loadHomeBanners(false);
   if (typeof window.flushSkyOfflineSubmitQueue === "function") window.flushSkyOfflineSubmitQueue();
 
   const dl = new URLSearchParams(window.location.search).get("dl");
