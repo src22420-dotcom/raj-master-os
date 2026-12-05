@@ -1,11 +1,11 @@
 // =========================================================================
-// RAJ PROJECT — RWA SKY CLEAN OTT PLAYER ENGINE | FILE 2/4: sky-player.js
+// RAJ PROJECT — RWA SKY CLEAN OTT PLAYER ENGINE | FILE 2/3: sky-player.js
 // Permanent Fixes:
+//  - Live Progress Bar Synced Directly to 📥 Downloads Tab (+ Cancel Button)
+//  - Background-Safe Fast Batched HLS/MP4 Offline Saving (IndexedDB Blob)
 //  - Strictly 720p / 480p Quality Lock for Vault & Cloud Videos
-//  - 100% In-App Offline Video Download (IndexedDB Blob Storage + Offline Play)
-//  - Audio-Only, Lock, A-B Loop & Inner PDF Buttons Completely Removed
-//  - Error 153 Permanent Fix (YouTube Anti-Leak HD) + HLS Dual-Proxy Failover
-//  - 100% Transparent Auto-Hide Controls + Touch Gestures + Auto-Play Next
+//  - Error 153 Permanent Fix (YouTube Anti-Leak) + HLS Dual-Proxy Failover
+//  - 100% Transparent Auto-Hide Controls + Gestures + Auto-Play Next
 // =========================================================================
 
 const HLS_STREAM_PROXIES = [
@@ -51,7 +51,9 @@ let _lastWatchTickTs = 0;
 let _normalSpeedBeforeHold = 1.0;
 let _holdSpeedActive = false;
 let _failoverAttempted = false;
-let _isDownloadingOffline = false;
+
+// Active Offline Download Controllers (supports Cancel from Downloads Tab!)
+const _activeVidDownloads = {};
 
 function _pToast(msg, type = "info") {
   if (typeof window.skyToast === "function") window.skyToast(msg, type);
@@ -239,7 +241,6 @@ function applyYtLockedQuality(nudgeSeek = false) {
   const q = (_savedYtQuality === "large") ? "large" : "hd720";
   try {
     if (typeof _ytPlayer.setPlaybackQualityRange === "function") {
-      // Lock range strictly between 480p (large) and 720p (hd720)
       _ytPlayer.setPlaybackQualityRange(q, q);
     }
     if (typeof _ytPlayer.setPlaybackQuality === "function") {
@@ -550,7 +551,6 @@ function applyAutoResumeIfAvailable() {
 
 function pick720Or480HlsLevel(levels) {
   if (!Array.isArray(levels) || !levels.length) return -1;
-  // Strictly prefer 720p, then 480p, then closest <= 720p
   let idx720 = -1, idx480 = -1, bestUnder = -1, bestUnderH = 0;
   levels.forEach((lv, i) => {
     const h = Number(lv.height || 0);
@@ -575,7 +575,6 @@ function startSkyPlayerMedia(isFailoverRetry = false) {
 
   const cleanRaw = unwrapOriginalPlayerUrl(raw);
 
-  // Offline In-App Blob Video Playback (from IndexedDB Downloads!)
   if (cleanRaw.startsWith("blob:")) {
     _activeBlobUrl = cleanRaw;
     document.getElementById("ytScreen")?.classList.add("hidden");
@@ -765,13 +764,13 @@ window.cancelAutoPlayNext = function(hide = true) {
 };
 
 // =========================================================================
-// 6. STRICT 720p / 480p QUALITY MENU + IN-APP OFFLINE VIDEO SAVER (INDEXEDDB)
+// 6. STRICT 720p / 480p QUALITY MENU + BACKGROUND-SAFE OFFLINE DOWNLOADER
+//    (LIVE PROGRESS SYNCED DIRECTLY TO 📥 DOWNLOADS TAB!)
 // =========================================================================
 function populateQualitySettings(hlsLevels) {
   const qList = document.getElementById("qualityList");
   if (!qList) return;
 
-  // Vault YouTube videos strictly 720p / 480p
   if (_isYtMode) {
     const ytOpts = [
       { q: "hd720", lbl: "720p HD" },
@@ -869,15 +868,42 @@ window.toggleSettingsMenu = function() {
   else scheduleControlsAutoHide(2500);
 };
 
-/**
- * 100% IN-APP OFFLINE VIDEO SAVER (IndexedDB Blob Storage — Zero External Phone Downloads!)
- */
+window.cancelSkyVideoDownload = function(dlId) {
+  const entry = _activeVidDownloads[dlId];
+  if (entry) {
+    entry.cancelled = true;
+    try { entry.ctrl.abort(); } catch {}
+    delete _activeVidDownloads[dlId];
+  }
+  if (typeof window.skyFinishActiveDownload === "function") window.skyFinishActiveDownload(dlId);
+  document.getElementById("downloadBox")?.classList.remove("show");
+  _pToast("Download cancelled.", "info");
+};
+
+function _reportDlProgress(dlId, title, pct, detail) {
+  const box = document.getElementById("downloadBox");
+  const text = document.getElementById("downloadText");
+  const bar = document.getElementById("bar");
+  if (box && document.getElementById("skyPlayerOverlay")?.classList.contains("show")) {
+    box.classList.add("show");
+    if (text) text.textContent = detail;
+    if (bar) bar.style.width = `${pct}%`;
+  }
+  if (typeof window.skyUpdateActiveDownload === "function") {
+    window.skyUpdateActiveDownload(dlId, { id: dlId, type: "video", title, pct, detail });
+  }
+}
+
 async function saveVideoOfflineInApp() {
-  if (_isDownloadingOffline) return _pToast("Offline download already chal raha hai...", "info");
   const lec = (window.SKY && window.SKY.player && window.SKY.player.lec) || {};
   const crs = (window.SKY && window.SKY.player && window.SKY.player.course) || {};
   const lid = String(lec.lecture_id || Date.now());
+  const dlId = `vid_${lid}`;
   const title = lec.title || "Class Video";
+
+  if (_activeVidDownloads[dlId]) {
+    return _pToast("Yeh video already download ho raha hai — 📥 Downloads mein progress dekhein.", "info");
+  }
 
   if (_isYtMode) {
     return _pToast("Cloud HD video streaming only hai — offline save HLS/MP4 classes par available hai.", "info");
@@ -889,23 +915,42 @@ async function saveVideoOfflineInApp() {
     return _pToast("✅ Yeh video pehle se Offline Downloads mein saved hai!", "success");
   }
 
-  const box = document.getElementById("downloadBox");
-  const text = document.getElementById("downloadText");
-  const bar = document.getElementById("bar");
+  const ctrl = new AbortController();
+  const dlCtx = { cancelled: false, ctrl };
+  _activeVidDownloads[dlId] = dlCtx;
 
-  // Direct MP4 offline save
+  // Direct MP4 offline save with streaming progress
   if (raw.includes(".mp4") && !raw.includes(".m3u8")) {
-    _isDownloadingOffline = true;
-    box?.classList.add("show");
-    if (bar) bar.style.width = "15%";
-    if (text) text.textContent = "App mein offline save ho raha hai...";
+    _pToast("📥 Offline download shuru! Progress 📥 Downloads mein live dikhega.", "info");
+    _reportDlProgress(dlId, title, 5, "Connecting to server...");
     try {
       let r = null;
-      try { r = await fetch(raw); } catch {}
-      if (!r || !r.ok) r = await fetch(getSegmentProxy() + encodeURIComponent(raw));
+      try { r = await fetch(raw, { signal: ctrl.signal }); } catch {}
+      if (!r || !r.ok) r = await fetch(getSegmentProxy() + encodeURIComponent(raw), { signal: ctrl.signal });
       if (!r || !r.ok) throw new Error("Network error");
-      const blob = await r.blob();
-      if (bar) bar.style.width = "90%";
+
+      const totalBytes = Number(r.headers.get("content-length") || 0);
+      let blob = null;
+      if (r.body && totalBytes > 0) {
+        const reader = r.body.getReader();
+        const chunks = [];
+        let received = 0;
+        while (true) {
+          if (dlCtx.cancelled) throw new Error("CANCELLED");
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.length;
+          const pct = Math.min(98, Math.round((received / totalBytes) * 100));
+          _reportDlProgress(dlId, title, pct, `Downloading ${pct}% (${(received / 1048576).toFixed(1)} / ${(totalBytes / 1048576).toFixed(1)} MB)`);
+        }
+        blob = new Blob(chunks, { type: "video/mp4" });
+      } else {
+        _reportDlProgress(dlId, title, 50, "Downloading video...");
+        blob = await r.blob();
+      }
+      if (dlCtx.cancelled) throw new Error("CANCELLED");
+
       await window.rwaIdbSet(`offline_vid_blob_${lid}`, blob);
       if (typeof window.onSkyOfflineVideoSaved === "function") {
         window.onSkyOfflineVideoSaved({
@@ -914,62 +959,94 @@ async function saveVideoOfflineInApp() {
           savedAt: new Date().toLocaleDateString("en-IN")
         });
       }
-      if (bar) bar.style.width = "100%";
-      if (text) text.textContent = "✅ Offline Saved in App Downloads!";
-      _pToast("📥 Video app ke Downloads tab mein offline save ho gaya!", "success");
-      setTimeout(() => box?.classList.remove("show"), 3000);
+      _reportDlProgress(dlId, title, 100, "✅ Offline Saved!");
+      setTimeout(() => {
+        document.getElementById("downloadBox")?.classList.remove("show");
+        if (typeof window.skyFinishActiveDownload === "function") window.skyFinishActiveDownload(dlId);
+      }, 1500);
+      _pToast("✅ Video offline save ho gaya! 📥 Downloads mein check karein.", "success");
     } catch (e) {
-      if (text) text.textContent = "⚠️ Offline save failed: " + e.message;
+      if (e.message !== "CANCELLED") {
+        _pToast("⚠️ Offline download fail hua: " + e.message, "error");
+        if (typeof window.skyFinishActiveDownload === "function") window.skyFinishActiveDownload(dlId);
+        document.getElementById("downloadBox")?.classList.remove("show");
+      }
     } finally {
-      _isDownloadingOffline = false;
+      delete _activeVidDownloads[dlId];
     }
     return;
   }
 
-  // HLS Segments merged into In-App Offline Blob
+  // HLS Segments -> Copy fragment URLs snapshot so download continues EVEN IF user closes player!
   if (!isValidHttpUrl(raw) || !_hls || !_hls.levels || !_hls.levels.length) {
+    delete _activeVidDownloads[dlId];
     return _pToast("Video play hone ke baad download icon dabayein.", "warning");
   }
 
-  _isDownloadingOffline = true;
-  box?.classList.add("show");
-  if (bar) bar.style.width = "2%";
-  if (text) text.textContent = "Offline save tayyar ho raha hai...";
+  const levelIndex = _hls.currentLevel >= 0 ? _hls.currentLevel : pick720Or480HlsLevel(_hls.levels);
+  const lvlDetails = _hls.levels[levelIndex] && _hls.levels[levelIndex].details;
+  if (!lvlDetails || !Array.isArray(lvlDetails.fragments) || !lvlDetails.fragments.length) {
+    delete _activeVidDownloads[dlId];
+    return _pToast("Stream segments load ho rahe hain — 2 second baad try karein.", "warning");
+  }
+
+  const fragUrls = lvlDetails.fragments.map(f => f.url);
+  const initSegUrl = (lvlDetails.fragments[0] && lvlDetails.fragments[0].initSegment && lvlDetails.fragments[0].initSegment.url) || "";
+  const match = raw.match(/(edge-cache-token=[^&]+)/);
+  const tokenStr = match ? match[1] : _cachedEdgeToken;
+  const segProxy = getSegmentProxy();
+
+  _pToast("📥 Offline download shuru! Progress 📥 Downloads tab mein live dikhega.", "info");
+  _reportDlProgress(dlId, title, 2, `Starting (0/${fragUrls.length})...`);
 
   try {
-    const levelIndex = _hls.currentLevel >= 0 ? _hls.currentLevel : pick720Or480HlsLevel(_hls.levels);
-    const fragments = _hls.levels[levelIndex].details.fragments;
-    const downloadedBuffers = [];
-    const total = fragments.length;
-    const match = raw.match(/(edge-cache-token=[^&]+)/);
-    const tokenStr = match ? match[1] : _cachedEdgeToken;
+    const buffers = new Array(fragUrls.length);
+    let initBuf = null;
+    const wrapSeg = (u) => {
+      if (u.includes("workers.dev")) return u;
+      let out = u;
+      if (tokenStr && !out.includes("edge-cache-token=")) out += (out.includes("?") ? "&" : "?") + tokenStr;
+      return segProxy + encodeURIComponent(out);
+    };
 
-    if (fragments[0] && fragments[0].initSegment) {
-      let iu = fragments[0].initSegment.url;
-      if (!iu.includes("workers.dev")) {
-        if (tokenStr && !iu.includes("edge-cache-token=")) iu += (iu.includes("?") ? "&" : "?") + tokenStr;
-        iu = getSegmentProxy() + encodeURIComponent(iu);
-      }
-      const r = await fetch(iu);
-      if (r.ok) downloadedBuffers.push(await r.arrayBuffer());
+    if (initSegUrl) {
+      const ir = await fetch(wrapSeg(initSegUrl), { signal: ctrl.signal });
+      if (ir.ok) initBuf = await ir.arrayBuffer();
     }
 
-    for (let i = 0; i < total; i++) {
-      const pct = Math.round(((i + 1) / total) * 100);
-      if (text) text.textContent = `App mein offline save ho raha hai: ${pct}% (${i + 1}/${total})`;
-      let su = fragments[i].url;
-      if (!su.includes("workers.dev")) {
-        if (tokenStr && !su.includes("edge-cache-token=")) su += (su.includes("?") ? "&" : "?") + tokenStr;
-        su = getSegmentProxy() + encodeURIComponent(su);
+    const total = fragUrls.length;
+    let doneCount = 0;
+    const BATCH_SIZE = 5; // 5x faster batched download
+
+    for (let i = 0; i < total; i += BATCH_SIZE) {
+      if (dlCtx.cancelled) throw new Error("CANCELLED");
+      const batch = [];
+      for (let j = i; j < Math.min(total, i + BATCH_SIZE); j++) {
+        batch.push((async (idx) => {
+          let sr = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              sr = await fetch(wrapSeg(fragUrls[idx]), { signal: ctrl.signal });
+              if (sr.ok) break;
+            } catch (err) {
+              if (dlCtx.cancelled) throw err;
+            }
+          }
+          if (!sr || !sr.ok) throw new Error(`Part ${idx + 1}`);
+          buffers[idx] = await sr.arrayBuffer();
+          doneCount++;
+          const pct = Math.min(99, Math.round((doneCount / total) * 100));
+          _reportDlProgress(dlId, title, pct, `Downloading ${pct}% (${doneCount}/${total})`);
+        })(j));
       }
-      const sr = await fetch(su);
-      if (!sr.ok) throw new Error(`Part ${i + 1}`);
-      downloadedBuffers.push(await sr.arrayBuffer());
-      if (bar) bar.style.width = `${pct}%`;
+      await Promise.all(batch);
     }
 
-    const blob = new Blob(downloadedBuffers, { type: "video/mp4" });
+    if (dlCtx.cancelled) throw new Error("CANCELLED");
+    const finalParts = initBuf ? [initBuf, ...buffers] : buffers;
+    const blob = new Blob(finalParts, { type: "video/mp4" });
     await window.rwaIdbSet(`offline_vid_blob_${lid}`, blob);
+
     if (typeof window.onSkyOfflineVideoSaved === "function") {
       window.onSkyOfflineVideoSaved({
         id: lid, title, courseName: crs.course_name || "",
@@ -977,13 +1054,21 @@ async function saveVideoOfflineInApp() {
         savedAt: new Date().toLocaleDateString("en-IN")
       });
     }
-    if (text) text.textContent = "✅ Offline Saved in App Downloads!";
-    _pToast("📥 Video offline save ho gaya! Downloads → Videos se bina net dekhein.", "success");
-    setTimeout(() => box?.classList.remove("show"), 3500);
+
+    _reportDlProgress(dlId, title, 100, "✅ Offline Saved!");
+    setTimeout(() => {
+      document.getElementById("downloadBox")?.classList.remove("show");
+      if (typeof window.skyFinishActiveDownload === "function") window.skyFinishActiveDownload(dlId);
+    }, 1500);
+    _pToast("✅ Video offline save ho gaya! 📥 Downloads → Videos se bina net dekhein.", "success");
   } catch (e) {
-    if (text) text.textContent = "⚠️ Offline save error: " + e.message;
+    if (e.message !== "CANCELLED" && !dlCtx.cancelled) {
+      _pToast("⚠️ Download error: " + (e.message || "Network"), "error");
+      if (typeof window.skyFinishActiveDownload === "function") window.skyFinishActiveDownload(dlId);
+      document.getElementById("downloadBox")?.classList.remove("show");
+    }
   } finally {
-    _isDownloadingOffline = false;
+    delete _activeVidDownloads[dlId];
   }
 }
 
