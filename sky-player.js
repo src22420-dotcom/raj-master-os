@@ -1,0 +1,1170 @@
+// =========================================================
+// RAJ PROJECT — RWA SKY PRO OTT PLAYER ENGINE | FILE 2/4: sky-player.js
+// Exact player_2.js Engine (Borderless, No-Split):
+//  - Error 153 Permanent Fix + True HD 1080p/720p YouTube Anti-Leak Engine
+//  - HLS Dual-Proxy Failover (proplayer.allswbatch22 -> test.src22420)
+//  - 100% Transparent Auto-Hide Controls + Touch Gestures (±10s, Hold 2x,
+//    Brightness/Volume Swipe) + A-B Loop, Board Screenshot, Audio-Only,
+//    Sleep Timer, Screen Lock, PiP, Merged MP4 Download & Auto-Play Next
+// =========================================================
+
+const HLS_STREAM_PROXIES = [
+  "https://proplayer.allswbatch22.workers.dev/stream?url=",
+  "https://test.src22420.workers.dev/?url="
+];
+const HLS_SEGMENT_PROXIES = [
+  "https://proplayer.allswbatch22.workers.dev/proxy?url=",
+  "https://test.src22420.workers.dev/?url="
+];
+
+let _activeProxyIdx = 0;
+
+const _v = () => document.getElementById("video");
+const _urlInput = () => document.getElementById("url");
+const _hlsScreen = () => document.getElementById("hlsScreen");
+const _ctrlBar = () => document.getElementById("playerControlsBar");
+
+let _hls = null;
+let _cachedEdgeToken = "";
+let _resumeSeekTime = 0;
+
+// Anti-Leak YouTube HD Engine State
+let _isYtMode = false;
+let _ytPlayer = null;
+let _ytApiReady = false;
+let _ytPendingId = null;
+let _ytTickInterval = null;
+let _ytQualityRetryTimer = null;
+let _savedYtQuality = localStorage.getItem("rwa_yt_quality") || "hd1080";
+
+let _controlsAutoHideTimer = null;
+let _isScreenLocked = false;
+let _isAudioOnly = false;
+let _brightnessLevel = 1.0;
+let _abLoop = { a: null, b: null };
+let _sleepTimerId = null;
+let _autoPlayTimerId = null;
+let _lastProgressSaveTs = 0;
+let _sessionWatchSec = 0;
+let _lastWatchTickTs = 0;
+let _normalSpeedBeforeHold = 1.0;
+let _holdSpeedActive = false;
+let _failoverAttempted = false;
+
+function _pToast(msg, type = "info") {
+  if (typeof window.skyToast === "function") window.skyToast(msg, type);
+}
+
+// =========================================================
+// 1. UNIFIED MEDIA ADAPTER (CONTROLS BOTH HLS <video> & YOUTUBE)
+// =========================================================
+function getCurTime() {
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.getCurrentTime === "function") {
+    return _ytPlayer.getCurrentTime() || 0;
+  }
+  const v = _v();
+  return (v && Number.isFinite(v.currentTime)) ? v.currentTime : 0;
+}
+
+function getDuration() {
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.getDuration === "function") {
+    return _ytPlayer.getDuration() || 0;
+  }
+  const v = _v();
+  return (v && Number.isFinite(v.duration)) ? v.duration : 0;
+}
+
+function isPaused() {
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.getPlayerState === "function") {
+    return _ytPlayer.getPlayerState() !== 1;
+  }
+  const v = _v();
+  return !v || v.paused;
+}
+
+function mediaPlay() {
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.playVideo === "function") _ytPlayer.playVideo();
+  else { const v = _v(); if (v) v.play().catch(() => {}); }
+}
+
+function mediaPause() {
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.pauseVideo === "function") _ytPlayer.pauseVideo();
+  else { const v = _v(); if (v) v.pause(); }
+}
+
+function mediaSeek(sec) {
+  const dur = getDuration();
+  const target = Math.max(0, dur > 0 ? Math.min(dur, sec) : sec);
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.seekTo === "function") _ytPlayer.seekTo(target, true);
+  else { const v = _v(); if (v) v.currentTime = target; }
+}
+
+function mediaSetRate(rate) {
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.setPlaybackRate === "function") _ytPlayer.setPlaybackRate(rate);
+  else { const v = _v(); if (v) v.playbackRate = rate; }
+}
+
+function mediaSetMuted(m) {
+  if (_isYtMode && _ytPlayer) { m ? _ytPlayer.mute() : _ytPlayer.unMute(); }
+  else { const v = _v(); if (v) v.muted = m; }
+}
+
+function mediaIsMuted() {
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.isMuted === "function") return _ytPlayer.isMuted();
+  const v = _v();
+  return Boolean(v && v.muted);
+}
+
+function mediaSetVolume(vol01) {
+  const clamped = Math.min(1, Math.max(0, vol01));
+  if (_isYtMode && _ytPlayer && typeof _ytPlayer.setVolume === "function") _ytPlayer.setVolume(Math.round(clamped * 100));
+  else { const v = _v(); if (v) v.volume = clamped; }
+}
+
+function fmtPlayerTime(x) {
+  if (!Number.isFinite(x)) return "00:00";
+  x = Math.floor(Math.max(0, x));
+  const h = Math.floor(x / 3600);
+  const m = Math.floor((x % 3600) / 60);
+  const s = x % 60;
+  return h
+    ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+// =========================================================
+// 2. 100% TRANSPARENT CONTROLS AUTO-HIDE ENGINE
+// =========================================================
+function showPlayerControls(autoHide = true) {
+  const bar = _ctrlBar();
+  if (_isScreenLocked || !bar) return;
+  bar.classList.remove("hidden-controls");
+  if (_controlsAutoHideTimer) clearTimeout(_controlsAutoHideTimer);
+  if (autoHide) scheduleControlsAutoHide();
+}
+
+function hidePlayerControlsNow() {
+  const bar = _ctrlBar();
+  if (!bar) return;
+  if (document.getElementById("settingsMenu")?.classList.contains("show")) return;
+  bar.classList.add("hidden-controls");
+}
+
+function scheduleControlsAutoHide(delayMs = 3000) {
+  if (_controlsAutoHideTimer) clearTimeout(_controlsAutoHideTimer);
+  _controlsAutoHideTimer = setTimeout(() => {
+    if (!isPaused() && !document.getElementById("settingsMenu")?.classList.contains("show")) {
+      hidePlayerControlsNow();
+    }
+  }, delayMs);
+}
+
+// =========================================================
+// 3. YOUTUBE ID EXTRACTOR + ANTI-LEAK TRUE HD ENGINE (ERROR 153 FIX)
+// =========================================================
+function extractCleanYtId(raw) {
+  const s = String(raw || "").trim();
+  const m = s.match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);
+  if (m) return m[1];
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  return "";
+}
+
+function ensureYtAntiLeakDom() {
+  const screen = _hlsScreen();
+  if (!screen || document.getElementById("ytAntiLeakWrap")) return;
+  const wrap = document.createElement("div");
+  wrap.id = "ytAntiLeakWrap";
+  wrap.className = "hidden";
+  wrap.style.cssText = "position:absolute;inset:0;width:100%;height:100%;background:#000;overflow:hidden;z-index:2;";
+  wrap.innerHTML = `
+    <div id="ytApiMount" style="position:absolute;top:-54px;left:0;width:100%;height:calc(100% + 108px);pointer-events:none;"></div>
+    <div id="ytAntiLeakShield" oncontextmenu="return false;" style="position:absolute;inset:0;z-index:4;background:transparent !important;opacity:1;"></div>
+    <div id="ytStreamErrorBox" class="hidden" style="position:absolute;inset:0;z-index:8;background:rgba(15,23,42,0.94);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:8px;">
+      <div style="font-size:30px;">⚠️</div>
+      <div id="ytErrTitle" style="font-size:15px;font-weight:900;">Stream Unavailable</div>
+      <div id="ytErrDesc" style="font-size:12px;opacity:0.85;max-width:340px;line-height:1.5;"></div>
+      <button onclick="retryActiveStream()" style="margin-top:6px;padding:8px 18px;border-radius:12px;background:#0284c7;color:#fff;font-weight:800;font-size:12px;border:0;cursor:pointer;">🔄 Retry Stream</button>
+    </div>
+  `;
+  screen.insertBefore(wrap, screen.firstChild);
+}
+
+function showYtErrorOverlay(title, desc) {
+  const box = document.getElementById("ytStreamErrorBox");
+  if (!box) return;
+  const t = document.getElementById("ytErrTitle");
+  const d = document.getElementById("ytErrDesc");
+  if (t) t.textContent = title;
+  if (d) d.textContent = desc;
+  box.classList.remove("hidden");
+  box.style.display = "flex";
+}
+
+function hideYtErrorOverlay() {
+  const box = document.getElementById("ytStreamErrorBox");
+  if (!box) return;
+  box.classList.add("hidden");
+  box.style.display = "none";
+}
+
+window.retryActiveStream = function() {
+  hideYtErrorOverlay();
+  startSkyPlayerMedia(false);
+};
+
+function loadYouTubeIframeApi() {
+  if (window.YT && window.YT.Player) { _ytApiReady = true; return; }
+  if (document.getElementById("yt-iframe-api-script")) return;
+  const tag = document.createElement("script");
+  tag.id = "yt-iframe-api-script";
+  tag.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(tag);
+}
+loadYouTubeIframeApi();
+
+window.onYouTubeIframeAPIReady = function() {
+  _ytApiReady = true;
+  if (_ytPendingId) {
+    const id = _ytPendingId;
+    _ytPendingId = null;
+    mountAntiLeakYouTube(id);
+  }
+};
+
+function applyYtHdQuality(nudgeSeek = false) {
+  if (!_isYtMode || !_ytPlayer) return;
+  const q = _savedYtQuality || "hd1080";
+  try {
+    if (typeof _ytPlayer.setPlaybackQualityRange === "function") {
+      _ytPlayer.setPlaybackQualityRange(q === "default" ? "hd720" : q);
+    }
+    if (typeof _ytPlayer.setPlaybackQuality === "function") {
+      _ytPlayer.setPlaybackQuality(q);
+    }
+    if (nudgeSeek && typeof _ytPlayer.getCurrentTime === "function" && typeof _ytPlayer.seekTo === "function") {
+      const cur = _ytPlayer.getCurrentTime() || 0;
+      if (cur > 1) _ytPlayer.seekTo(cur + 0.01, true);
+    }
+  } catch {}
+}
+
+function destroyYtPlayerInstance() {
+  if (_ytTickInterval) { clearInterval(_ytTickInterval); _ytTickInterval = null; }
+  if (_ytQualityRetryTimer) { clearTimeout(_ytQualityRetryTimer); _ytQualityRetryTimer = null; }
+  if (_ytPlayer) {
+    try { _ytPlayer.destroy(); } catch {}
+    _ytPlayer = null;
+  }
+  const mount = document.getElementById("ytApiMount");
+  if (mount) mount.innerHTML = "";
+}
+
+function mountAntiLeakYouTube(videoId) {
+  ensureYtAntiLeakDom();
+  hideYtErrorOverlay();
+  _isYtMode = true;
+  document.getElementById("ytScreen")?.classList.add("hidden");
+  _hlsScreen()?.classList.remove("hidden");
+  const v = _v();
+  if (v) v.style.visibility = "hidden";
+  document.getElementById("ytAntiLeakWrap")?.classList.remove("hidden");
+
+  if (!_ytApiReady || !(window.YT && window.YT.Player)) {
+    _ytPendingId = videoId;
+    loadYouTubeIframeApi();
+    return;
+  }
+
+  destroyYtPlayerInstance();
+  const mount = document.getElementById("ytApiMount");
+  if (!mount) return;
+
+  const params = new URLSearchParams({
+    enablejsapi: "1",
+    autoplay: "1",
+    controls: "0",
+    disablekb: "1",
+    fs: "0",
+    iv_load_policy: "3",
+    modestbranding: "1",
+    playsinline: "1",
+    rel: "0",
+    vq: (_savedYtQuality && _savedYtQuality !== "default") ? _savedYtQuality : "hd1080"
+  });
+  if (window.location.origin && window.location.origin.startsWith("http")) {
+    params.set("origin", window.location.origin);
+  }
+
+  const ifr = document.createElement("iframe");
+  ifr.id = "ytAntiLeakFrame";
+  ifr.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+  ifr.setAttribute("allow", "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");
+  ifr.setAttribute("allowfullscreen", "");
+  ifr.style.cssText = "width:100%;height:100%;border:0;display:block;";
+  ifr.src = `https://www.youtube.com/embed/${videoId}?${params.toString()}`;
+  mount.appendChild(ifr);
+
+  _ytPlayer = new YT.Player("ytAntiLeakFrame", {
+    events: {
+      onReady: () => {
+        showLoader(false);
+        populateQualitySettings([]);
+        applyYtHdQuality(false);
+        applyAutoResumeIfAvailable();
+        applySavedPlaybackRate();
+        setupLockScreenMediaSession();
+        try { _ytPlayer.playVideo(); } catch {}
+        startYtProgressTicker();
+        scheduleControlsAutoHide(3000);
+        _ytQualityRetryTimer = setTimeout(() => applyYtHdQuality(false), 2500);
+      },
+      onStateChange: (ev) => {
+        const st = ev.data;
+        const toggleBtn = document.getElementById("toggle");
+        if (st === 1) {
+          showLoader(false);
+          hideYtErrorOverlay();
+          if (toggleBtn) toggleBtn.textContent = "⏸";
+          _lastWatchTickTs = Date.now();
+          applyYtHdQuality(false);
+          scheduleControlsAutoHide(3000);
+          if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+        } else if (st === 2) {
+          if (toggleBtn) toggleBtn.textContent = "▶";
+          flushWatchSessionMinutes();
+          showPlayerControls(false);
+          if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+          saveCurrentProgressNow(false);
+        } else if (st === 3) {
+          showLoader(true);
+        } else if (st === 0) {
+          flushWatchSessionMinutes();
+          saveCurrentProgressNow(true);
+          showPlayerControls(false);
+          if (typeof window.onSkyVideoEnded === "function") window.onSkyVideoEnded();
+          triggerAutoPlayNextCountdown();
+        }
+      },
+      onError: (ev) => {
+        showLoader(false);
+        const code = Number(ev && ev.data);
+        if (code === 101 || code === 150) {
+          showYtErrorOverlay(
+            `Embedding Disabled (Code ${code})`,
+            "Is channel ke owner ne external websites par video embed block kiya hua hai. Is class ko apne Unlisted channel par upload karke ID update karein."
+          );
+        } else if (code === 153) {
+          showYtErrorOverlay(
+            "Player Configuration Error (Code 153)",
+            "Referrer header block ho raha hai. Portal ko HTTPS URL par kholein aur browser cache refresh karein."
+          );
+        } else {
+          showYtErrorOverlay(
+            `Stream Unavailable (Code ${code || "ERR"})`,
+            "Video abhi load nahi ho paya. Kripya internet check karke Retry dabayein."
+          );
+        }
+        _pToast(`⚠️ Stream error (Code ${code || "ERR"})`, "warning");
+      }
+    }
+  });
+}
+
+function startYtProgressTicker() {
+  if (_ytTickInterval) clearInterval(_ytTickInterval);
+  _ytTickInterval = setInterval(() => {
+    if (!_isYtMode || !_ytPlayer) return;
+    handleUnifiedTimeTick();
+  }, 500);
+}
+
+// =========================================================
+// 4. HLS DUAL-PROXY ENGINE + EDGE-CACHE-TOKEN LOADER
+// =========================================================
+function getStreamProxy() { return HLS_STREAM_PROXIES[_activeProxyIdx] || HLS_STREAM_PROXIES[0]; }
+function getSegmentProxy() { return HLS_SEGMENT_PROXIES[_activeProxyIdx] || HLS_SEGMENT_PROXIES[0]; }
+function showLoader(show) { document.getElementById("bufferLoader")?.classList.toggle("hidden", !show); }
+
+function showGestureHud(text, autoHideMs = 1200) {
+  const hud = document.getElementById("gestureHud");
+  if (!hud) return;
+  hud.textContent = text;
+  hud.classList.remove("hidden");
+  clearTimeout(hud._t);
+  if (autoHideMs > 0) hud._t = setTimeout(() => hud.classList.add("hidden"), autoHideMs);
+}
+
+function isValidHttpUrl(u) {
+  try { return ["http:", "https:"].includes(new URL(u).protocol); } catch { return false; }
+}
+
+function unwrapOriginalPlayerUrl(u) {
+  if (!u) return "";
+  try {
+    const p = new URL(u);
+    if (p.hostname.includes("workers.dev") && p.searchParams.has("url")) {
+      return decodeURIComponent(p.searchParams.get("url"));
+    }
+  } catch {}
+  return u;
+}
+
+function wrapManifestUrl(u) {
+  const rawUrl = unwrapOriginalPlayerUrl(u);
+  try {
+    const x = new URL(rawUrl);
+    if (x.pathname.toLowerCase().includes(".m3u8") || x.hostname.includes("classx.co.in") || x.hostname.includes("akamai.net.in")) {
+      return getStreamProxy() + encodeURIComponent(rawUrl);
+    }
+  } catch {}
+  return rawUrl;
+}
+
+function isMediaSegmentUrl(u) {
+  return /\.(ts|m4s|mp4|aac|mp3|vtt|webvtt)(\?|$)/i.test(u.split("?")[0]);
+}
+
+class SkyBackendHlsLoader extends Hls.DefaultConfig.loader {
+  load(ctx, cfg, cb) {
+    let originalUrl = ctx.url;
+    const inp = _urlInput();
+    const mainUrl = inp ? unwrapOriginalPlayerUrl(inp.value.trim()) : "";
+    const match = mainUrl.match(/(edge-cache-token=[^&]+)/);
+    if (match) _cachedEdgeToken = match[1];
+
+    if (originalUrl.includes("workers.dev")) {
+      ctx.url = originalUrl;
+      super.load(ctx, cfg, cb);
+      return;
+    }
+    if (_cachedEdgeToken && !originalUrl.includes("edge-cache-token=")) {
+      originalUrl += (originalUrl.includes("?") ? "&" : "?") + _cachedEdgeToken;
+    }
+    if (originalUrl.includes(".m3u8")) ctx.url = getStreamProxy() + encodeURIComponent(originalUrl);
+    else if (isMediaSegmentUrl(originalUrl)) ctx.url = getSegmentProxy() + encodeURIComponent(originalUrl);
+    else ctx.url = originalUrl;
+    super.load(ctx, cfg, cb);
+  }
+}
+
+function setupLockScreenMediaSession() {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    const lec = (window.SKY && window.SKY.player && window.SKY.player.lec) || {};
+    const crs = (window.SKY && window.SKY.player && window.SKY.player.course) || {};
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: lec.title || "RWA Sky Class",
+      artist: crs.course_name || "RWA Sky Portal",
+      album: "RWA Course Vault",
+      artwork: [{ src: lec.thumbnail || "https://placehold.co/512x512/0284c7/ffffff.png?text=RWA", sizes: "512x512", type: "image/png" }]
+    });
+    navigator.mediaSession.setActionHandler("play", () => mediaPlay());
+    navigator.mediaSession.setActionHandler("pause", () => mediaPause());
+    navigator.mediaSession.setActionHandler("seekbackward", () => mediaSeek(getCurTime() - 10));
+    navigator.mediaSession.setActionHandler("seekforward", () => mediaSeek(getCurTime() + 10));
+    navigator.mediaSession.setActionHandler("nexttrack", () => playNextClassNow());
+  } catch {}
+}
+
+function getSavedPlaybackRate() {
+  const saved = Number(localStorage.getItem("rwa_saved_playback_rate") || 1);
+  return (saved >= 0.5 && saved <= 2.5) ? saved : 1.0;
+}
+
+function applySavedPlaybackRate() {
+  const rate = getSavedPlaybackRate();
+  mediaSetRate(rate);
+  document.querySelectorAll(".spd-option").forEach(o => {
+    const val = parseFloat(o.dataset.spd || o.textContent);
+    o.classList.toggle("active", Math.abs(val - rate) < 0.01);
+  });
+}
+
+function getActiveLectureId() {
+  return (window.SKY && window.SKY.player && window.SKY.player.lec && window.SKY.player.lec.lecture_id) || "";
+}
+
+function saveCurrentProgressNow(forceComplete = false) {
+  const dur = getDuration();
+  const lid = getActiveLectureId();
+  if (!lid || dur <= 0) return;
+  const t = forceComplete ? dur : getCurTime();
+  if (t > 3) {
+    try { localStorage.setItem(`sky_resume_${lid}`, String(Math.floor(t))); } catch {}
+  }
+  if (typeof window.onSkyVideoProgressSave === "function") {
+    window.onSkyVideoProgressSave(lid, t, dur, forceComplete);
+  }
+}
+
+function flushWatchSessionMinutes() {
+  if (_sessionWatchSec >= 10) {
+    const deltaSec = Math.round(_sessionWatchSec);
+    _sessionWatchSec = 0;
+    if (typeof window.onSkyWatchDeltaSec === "function") {
+      window.onSkyWatchDeltaSec(deltaSec);
+    }
+  }
+}
+
+function resetAbLoop() {
+  _abLoop = { a: null, b: null };
+  document.getElementById("abLoopBadge")?.classList.add("hidden");
+  document.getElementById("abLoopBtn")?.classList.remove("active-loop");
+}
+
+function stopSkyPlayerMedia() {
+  flushWatchSessionMinutes();
+  cancelAutoPlayNext(true);
+  resetAbLoop();
+  if (_controlsAutoHideTimer) { clearTimeout(_controlsAutoHideTimer); _controlsAutoHideTimer = null; }
+  destroyYtPlayerInstance();
+  hideYtErrorOverlay();
+  document.getElementById("ytAntiLeakWrap")?.classList.add("hidden");
+  _isYtMode = false;
+
+  if (_hls) { try { _hls.destroy(); } catch {} _hls = null; }
+  const v = _v();
+  if (v) { v.style.visibility = "visible"; v.pause(); v.removeAttribute("src"); v.load(); }
+  const ytFrame = document.getElementById("ytFrame");
+  if (ytFrame) ytFrame.src = "";
+  showLoader(false);
+  showPlayerControls(false);
+}
+window.stopSkyPlayerMedia = stopSkyPlayerMedia;
+window.stopPlayer = stopSkyPlayerMedia;
+
+window.closeSkyPlayer = function() {
+  saveCurrentProgressNow(false);
+  stopSkyPlayerMedia();
+  togglePlayerScreenLock(false);
+  document.getElementById("settingsMenu")?.classList.remove("show");
+  if (typeof window.closeInlinePlayerPdf === "function") window.closeInlinePlayerPdf();
+  document.getElementById("skyPlayerOverlay")?.classList.remove("show");
+};
+
+function applyAutoResumeIfAvailable() {
+  if (_resumeSeekTime > 0) {
+    mediaSeek(_resumeSeekTime);
+    _resumeSeekTime = 0;
+    return;
+  }
+  const lid = getActiveLectureId();
+  if (!lid) return;
+  const saved = parseFloat(localStorage.getItem(`sky_resume_${lid}`) || "0");
+  const dur = getDuration();
+  if (saved > 5 && dur > 0 && saved < dur - 5) {
+    mediaSeek(saved);
+    showGestureHud(`▶ Resumed from ${fmtPlayerTime(saved)}`, 1800);
+  }
+}
+
+function startSkyPlayerMedia(isFailoverRetry = false) {
+  const inp = _urlInput();
+  const raw = inp ? inp.value.trim() : "";
+  if (!raw) return;
+  if (!isFailoverRetry) { _activeProxyIdx = 0; _failoverAttempted = false; }
+
+  stopSkyPlayerMedia();
+  showLoader(true);
+
+  const cleanRaw = unwrapOriginalPlayerUrl(raw);
+  const ytId = extractCleanYtId(cleanRaw);
+  const isYT = Boolean(ytId) && (
+    !cleanRaw.startsWith("http") ||
+    cleanRaw.includes("youtube.com") ||
+    cleanRaw.includes("youtu.be")
+  );
+
+  if (isYT) {
+    mountAntiLeakYouTube(ytId);
+    return;
+  }
+
+  document.getElementById("ytScreen")?.classList.add("hidden");
+  _hlsScreen()?.classList.remove("hidden");
+  if (!isValidHttpUrl(cleanRaw)) { showLoader(false); return; }
+
+  const tokMatch = cleanRaw.match(/(edge-cache-token=[^&]+)/);
+  if (tokMatch) _cachedEdgeToken = tokMatch[1];
+
+  const v = _v();
+  if (cleanRaw.includes(".mp4") && !cleanRaw.includes(".m3u8")) {
+    v.src = cleanRaw;
+    populateQualitySettings([]);
+    v.onloadedmetadata = () => {
+      showLoader(false);
+      applyAutoResumeIfAvailable();
+      applySavedPlaybackRate();
+      setupLockScreenMediaSession();
+      v.play().catch(() => {});
+      scheduleControlsAutoHide(3000);
+    };
+    return;
+  }
+
+  const src = wrapManifestUrl(cleanRaw);
+  if (window.Hls && Hls.isSupported()) {
+    _hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      backBufferLength: 30,
+      maxBufferLength: 25,
+      loader: SkyBackendHlsLoader
+    });
+    _hls.on(Hls.Events.MEDIA_ATTACHED, () => _hls.loadSource(src));
+    _hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+      showLoader(false);
+      if (data.levels && data.levels.length > 1) {
+        let bestIdx = 0, bestH = 0;
+        data.levels.forEach((lv, i) => {
+          const h = lv.height || 0;
+          if (h >= bestH) { bestH = h; bestIdx = i; }
+        });
+        _hls.currentLevel = bestIdx;
+      }
+      populateQualitySettings(data.levels || []);
+      v.onloadedmetadata = () => {
+        applyAutoResumeIfAvailable();
+        applySavedPlaybackRate();
+        setupLockScreenMediaSession();
+      };
+      applySavedPlaybackRate();
+      setupLockScreenMediaSession();
+      v.play().catch(() => {});
+      scheduleControlsAutoHide(3000);
+    });
+    _hls.on(Hls.Events.ERROR, (_, d) => {
+      if (d.fatal) {
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          try { _hls.recoverMediaError(); } catch {}
+        } else if (d.type === Hls.ErrorTypes.NETWORK_ERROR && !_failoverAttempted && HLS_STREAM_PROXIES.length > 1) {
+          _failoverAttempted = true;
+          _activeProxyIdx = (_activeProxyIdx + 1) % HLS_STREAM_PROXIES.length;
+          _resumeSeekTime = getCurTime();
+          showGestureHud("🔄 Switching to Backup Stream Worker...", 1800);
+          startSkyPlayerMedia(true);
+        } else {
+          showLoader(false);
+          _pToast("⚠️ Stream weak hai, quality switch karke try karein.", "warning");
+        }
+      }
+    });
+    _hls.attachMedia(v);
+  } else if (v && v.canPlayType("application/vnd.apple.mpegurl")) {
+    v.src = src;
+    v.onloadedmetadata = () => {
+      showLoader(false);
+      applyAutoResumeIfAvailable();
+      applySavedPlaybackRate();
+      setupLockScreenMediaSession();
+      v.play().catch(() => {});
+      scheduleControlsAutoHide(3000);
+    };
+  }
+}
+window.startSkyPlayerMedia = startSkyPlayerMedia;
+window.start = startSkyPlayerMedia;
+
+// =========================================================
+// 5. PRO OTT FEATURES (A-B LOOP, SCREENSHOT, AUDIO-ONLY, SLEEP, LOCK, AUTO-PLAY)
+// =========================================================
+window.cycleAbLoop = function() {
+  if (getDuration() <= 0) return;
+  const badge = document.getElementById("abLoopBadge");
+  const btn = document.getElementById("abLoopBtn");
+  const cur = getCurTime();
+  if (_abLoop.a === null) {
+    _abLoop.a = cur;
+    if (badge) { badge.textContent = `🔁 Point A Set: ${fmtPlayerTime(_abLoop.a)} (Tap again for B)`; badge.classList.remove("hidden"); }
+    if (btn) btn.classList.add("active-loop");
+    showGestureHud(`🔁 Loop Point A: ${fmtPlayerTime(_abLoop.a)}`);
+  } else if (_abLoop.b === null) {
+    if (cur <= _abLoop.a + 1) return _pToast("Point B, Point A ke baad hona chahiye.", "warning");
+    _abLoop.b = cur;
+    if (badge) badge.textContent = `🔁 Looping: ${fmtPlayerTime(_abLoop.a)} ➔ ${fmtPlayerTime(_abLoop.b)}`;
+    mediaSeek(_abLoop.a);
+    showGestureHud(`🔁 Loop Active (${fmtPlayerTime(_abLoop.a)} - ${fmtPlayerTime(_abLoop.b)})`, 1600);
+  } else {
+    resetAbLoop();
+    showGestureHud("🔁 A-B Loop Cleared");
+  }
+};
+
+window.captureBoardScreenshot = function() {
+  if (_isYtMode) return _pToast("YouTube HD mode mein phone ka screenshot use karein.", "info");
+  const v = _v();
+  if (!v || !v.videoWidth) return _pToast("Video load hone ke baad screenshot lein.", "warning");
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+    canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `RWA_Board_${fmtPlayerTime(getCurTime()).replace(/:/g, "-")}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    showGestureHud("📸 Board Screenshot Saved!", 1400);
+  } catch {
+    _pToast("Is stream par direct screenshot CORS-protected hai.", "warning");
+  }
+};
+
+window.toggleAudioOnlyMode = function() {
+  _isAudioOnly = !_isAudioOnly;
+  document.getElementById("audioOnlyBanner")?.classList.toggle("hidden", !_isAudioOnly);
+  setupLockScreenMediaSession();
+  showGestureHud(_isAudioOnly ? "🎧 Audio-Only Mode ON" : "🎬 Video Mode ON");
+};
+
+window.setPlayerSleepTimer = function(minsStr) {
+  if (_sleepTimerId) clearTimeout(_sleepTimerId);
+  const mins = parseInt(minsStr || "0", 10);
+  if (mins <= 0) return _pToast("🌙 Sleep Timer OFF", "info");
+  _sleepTimerId = setTimeout(() => {
+    mediaPause();
+    _pToast(`🌙 ${mins}m Sleep Timer complete — Paused.`, "info");
+  }, mins * 60 * 1000);
+  _pToast(`🌙 Sleep Timer set for ${mins} mins`, "success");
+};
+
+window.togglePlayerScreenLock = function(lock) {
+  _isScreenLocked = Boolean(lock);
+  document.getElementById("screenUnlockOverlay")?.classList.toggle("hidden", !_isScreenLocked);
+  _ctrlBar()?.classList.toggle("hidden-controls", _isScreenLocked);
+  showGestureHud(_isScreenLocked ? "🔒 Screen Locked" : "🔓 Screen Unlocked");
+};
+
+function triggerAutoPlayNextCountdown() {
+  const toggle = document.getElementById("autoPlayNextToggle");
+  if (toggle && !toggle.checked) return;
+  const p = window.SKY && window.SKY.player;
+  if (!p || !Array.isArray(p.list) || !p.lec) return;
+  const idx = p.list.findIndex(x => String(x.lecture_id) === String(p.lec.lecture_id));
+  if (idx < 0 || idx >= p.list.length - 1) return;
+  const nextLec = p.list[idx + 1];
+  const ov = document.getElementById("autoPlayOverlay");
+  const cntEl = document.getElementById("autoPlayCountdown");
+  const titleEl = document.getElementById("autoPlayNextTitle");
+  if (!ov || !nextLec) return;
+
+  ov.dataset.nextIdx = String(idx + 1);
+  if (titleEl) titleEl.textContent = nextLec.title || "Next Class";
+  ov.classList.remove("hidden");
+  let left = 5;
+  if (cntEl) cntEl.textContent = left;
+  cancelAutoPlayNext(false);
+  _autoPlayTimerId = setInterval(() => {
+    left--;
+    if (cntEl) cntEl.textContent = left;
+    if (left <= 0) playNextClassNow();
+  }, 1000);
+}
+
+window.playNextClassNow = function() {
+  const ov = document.getElementById("autoPlayOverlay");
+  const p = window.SKY && window.SKY.player;
+  if (!p || !Array.isArray(p.list)) return;
+  let nextIdx = ov && ov.dataset.nextIdx !== undefined ? parseInt(ov.dataset.nextIdx, 10) : -1;
+  if (isNaN(nextIdx) || nextIdx < 0) {
+    const curIdx = p.lec ? p.list.findIndex(x => String(x.lecture_id) === String(p.lec.lecture_id)) : -1;
+    if (curIdx >= 0 && curIdx < p.list.length - 1) nextIdx = curIdx + 1;
+  }
+  cancelAutoPlayNext(true);
+  if (nextIdx >= 0 && p.list[nextIdx] && typeof window.openSkyPlayer === "function") {
+    window.openSkyPlayer(p.list[nextIdx], p.list, p.course);
+  }
+};
+
+window.cancelAutoPlayNext = function(hide = true) {
+  if (_autoPlayTimerId) { clearInterval(_autoPlayTimerId); _autoPlayTimerId = null; }
+  if (hide) document.getElementById("autoPlayOverlay")?.classList.add("hidden");
+};
+
+// =========================================================
+// 6. QUALITY & SPEED SWITCHER + MERGED MP4 DOWNLOADER
+// =========================================================
+function populateQualitySettings(hlsLevels) {
+  const qList = document.getElementById("qualityList");
+  if (!qList) return;
+  if (_isYtMode) {
+    const ytOpts = [
+      { q: "hd1080", lbl: "1080p HD" },
+      { q: "hd720", lbl: "720p HD" },
+      { q: "large", lbl: "480p" },
+      { q: "medium", lbl: "360p" },
+      { q: "default", lbl: "Auto" }
+    ];
+    qList.innerHTML = ytOpts.map(o =>
+      `<div class="q-option ${_savedYtQuality === o.q ? "active" : ""}" onclick="changeYtQuality('${o.q}', this)">${o.lbl}</div>`
+    ).join("");
+    return;
+  }
+
+  const lec = (window.SKY && window.SKY.player && window.SKY.player.lec) || null;
+  const serverQualsObj = (lec && lec.qualities) ? lec.qualities : {};
+  const serverKeys = Object.keys(serverQualsObj);
+
+  let html = "";
+  if (serverKeys.length > 0) {
+    const inp = _urlInput();
+    const currentRaw = inp ? unwrapOriginalPlayerUrl(inp.value) : "";
+    serverKeys.forEach((qKey, idx) => {
+      const isAct = (currentRaw && unwrapOriginalPlayerUrl(serverQualsObj[qKey]) === currentRaw) || (!currentRaw && idx === 0);
+      html += `<div class="q-option ${isAct ? "active" : ""}" onclick="switchServerQuality('${qKey.replace(/'/g, "")}', this)">${qKey}</div>`;
+    });
+  } else if (hlsLevels && hlsLevels.length > 1) {
+    html += `<div class="q-option" onclick="changeHlsLevel(-1, this)">Auto</div>`;
+    const seen = new Set();
+    hlsLevels.forEach((lvl, idx) => {
+      const lbl = lvl.height ? `${lvl.height}p` : `${idx + 1}p`;
+      const isAct = _hls && _hls.currentLevel === idx;
+      if (!seen.has(lbl)) {
+        seen.add(lbl);
+        html += `<div class="q-option ${isAct ? "active" : ""}" onclick="changeHlsLevel(${idx}, this)">${lbl}</div>`;
+      }
+    });
+  } else {
+    html = `<div class="q-option active" onclick="toggleSettingsMenu()">720p HD</div>`;
+  }
+  qList.innerHTML = html;
+}
+
+window.changeYtQuality = function(q, el) {
+  _savedYtQuality = q || "hd1080";
+  localStorage.setItem("rwa_yt_quality", _savedYtQuality);
+  document.querySelectorAll("#qualityList .q-option").forEach(o => o.classList.remove("active"));
+  el?.classList.add("active");
+  applyYtHdQuality(true);
+  toggleSettingsMenu();
+  const mapLbl = { hd1080: "1080p HD", hd720: "720p HD", large: "480p", medium: "360p", default: "Auto" };
+  showGestureHud(`🎬 Quality: ${mapLbl[_savedYtQuality] || "HD"}`);
+  scheduleControlsAutoHide(2500);
+};
+
+window.changeHlsLevel = function(idx, el) {
+  if (_hls) _hls.currentLevel = idx;
+  document.querySelectorAll("#qualityList .q-option").forEach(o => o.classList.remove("active"));
+  el?.classList.add("active");
+  toggleSettingsMenu();
+  scheduleControlsAutoHide(2500);
+};
+
+window.switchServerQuality = function(qKey, el) {
+  _resumeSeekTime = getCurTime();
+  document.querySelectorAll("#qualityList .q-option").forEach(o => o.classList.remove("active"));
+  el?.classList.add("active");
+  toggleSettingsMenu();
+  const lec = window.SKY && window.SKY.player && window.SKY.player.lec;
+  if (lec && lec.qualities && lec.qualities[qKey]) {
+    lec.stream_source = lec.qualities[qKey];
+    const inp = _urlInput();
+    if (inp) inp.value = lec.qualities[qKey];
+    startSkyPlayerMedia(false);
+    showGestureHud(`🎬 Quality: ${qKey}`);
+  }
+};
+
+window.changeSpd = function(rate, el) {
+  mediaSetRate(rate);
+  localStorage.setItem("rwa_saved_playback_rate", String(rate));
+  document.querySelectorAll(".spd-option").forEach(o => o.classList.remove("active"));
+  el?.classList.add("active");
+  toggleSettingsMenu();
+  showGestureHud(`⚡ Speed ${rate}x (Saved)`);
+  scheduleControlsAutoHide(2500);
+};
+
+window.toggleSettingsMenu = function() {
+  const menu = document.getElementById("settingsMenu");
+  if (!menu) return;
+  const isNowOpen = menu.classList.toggle("show");
+  if (isNowOpen) showPlayerControls(false);
+  else scheduleControlsAutoHide(2500);
+};
+
+async function downloadMergedMp4() {
+  if (_isYtMode) return _pToast("YouTube HD mode mein streaming fast hai (MP4 download sirf HLS classes mein available hai).", "info");
+  const inp = _urlInput();
+  const raw = inp ? unwrapOriginalPlayerUrl(inp.value.trim()) : "";
+  if (!isValidHttpUrl(raw) || !_hls || !_hls.levels || !_hls.levels.length) {
+    return _pToast("Video play hone ke baad download click karein.", "warning");
+  }
+
+  const box = document.getElementById("downloadBox");
+  const text = document.getElementById("downloadText");
+  const bar = document.getElementById("bar");
+  box?.classList.add("show");
+  if (bar) bar.style.width = "2%";
+  if (text) text.textContent = "Preparing video segments...";
+
+  try {
+    const levelIndex = _hls.currentLevel >= 0 ? _hls.currentLevel : 0;
+    const fragments = _hls.levels[levelIndex].details.fragments;
+    const downloadedBuffers = [];
+    const total = fragments.length;
+    const match = raw.match(/(edge-cache-token=[^&]+)/);
+    const tokenStr = match ? match[1] : _cachedEdgeToken;
+
+    if (fragments[0] && fragments[0].initSegment) {
+      let iu = fragments[0].initSegment.url;
+      if (!iu.includes("workers.dev")) {
+        if (tokenStr && !iu.includes("edge-cache-token=")) iu += (iu.includes("?") ? "&" : "?") + tokenStr;
+        iu = getSegmentProxy() + encodeURIComponent(iu);
+      }
+      const r = await fetch(iu);
+      if (r.ok) downloadedBuffers.push(await r.arrayBuffer());
+    }
+
+    for (let i = 0; i < total; i++) {
+      if (text) text.textContent = `Downloading: ${i + 1} / ${total} (${Math.round(((i + 1) / total) * 100)}%)`;
+      let su = fragments[i].url;
+      if (!su.includes("workers.dev")) {
+        if (tokenStr && !su.includes("edge-cache-token=")) su += (su.includes("?") ? "&" : "?") + tokenStr;
+        su = getSegmentProxy() + encodeURIComponent(su);
+      }
+      const sr = await fetch(su);
+      if (!sr.ok) throw new Error(`Segment ${i + 1}`);
+      downloadedBuffers.push(await sr.arrayBuffer());
+      if (bar) bar.style.width = Math.round(((i + 1) / total) * 100) + "%";
+    }
+
+    const blob = new Blob(downloadedBuffers, { type: "video/mp4" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `RWA_Class_${Math.floor(Math.random() * 10000)}.mp4`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (text) text.textContent = "✅ Download Complete!";
+    setTimeout(() => box?.classList.remove("show"), 4000);
+  } catch (e) {
+    if (text) text.textContent = "⚠️ Download error: " + e.message;
+  }
+}
+
+// =========================================================
+// 7. GESTURES, KEYBOARD SHORTCUTS & MEDIA EVENT BINDINGS
+// =========================================================
+function handleUnifiedTimeTick() {
+  const cur = getCurTime(), d = getDuration();
+  const seekEl = document.getElementById("seek");
+  const timeEl = document.getElementById("time");
+  if (d > 0 && seekEl) seekEl.value = (cur / d) * 1000;
+  if (timeEl) timeEl.textContent = `${fmtPlayerTime(cur)} / ${fmtPlayerTime(d)}`;
+
+  if (_abLoop.a !== null && _abLoop.b !== null && cur >= _abLoop.b) mediaSeek(_abLoop.a);
+
+  const now = Date.now();
+  if (!isPaused() && _lastWatchTickTs > 0) {
+    const deltaSec = (now - _lastWatchTickTs) / 1000;
+    if (deltaSec > 0 && deltaSec < 5) _sessionWatchSec += deltaSec;
+  }
+  _lastWatchTickTs = now;
+
+  if (now - _lastProgressSaveTs > 15000 && d > 0) {
+    _lastProgressSaveTs = now;
+    flushWatchSessionMinutes();
+    saveCurrentProgressNow(false);
+  }
+}
+
+(function bindSkyPlayerControlsAndGestures() {
+  const screen = _hlsScreen();
+  const v = _v();
+  const toggleBtn = document.getElementById("toggle");
+
+  if (toggleBtn) {
+    toggleBtn.onclick = () => {
+      isPaused() ? mediaPlay() : mediaPause();
+      scheduleControlsAutoHide(3000);
+    };
+  }
+
+  if (v) {
+    v.onplay = () => {
+      if (toggleBtn) toggleBtn.textContent = "⏸";
+      showLoader(false);
+      _lastWatchTickTs = Date.now();
+      scheduleControlsAutoHide(3000);
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+    };
+    v.onpause = () => {
+      if (toggleBtn) toggleBtn.textContent = "▶";
+      flushWatchSessionMinutes();
+      saveCurrentProgressNow(false);
+      showPlayerControls(false);
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    };
+    v.onended = () => {
+      flushWatchSessionMinutes();
+      saveCurrentProgressNow(true);
+      showPlayerControls(false);
+      if (typeof window.onSkyVideoEnded === "function") window.onSkyVideoEnded();
+      triggerAutoPlayNextCountdown();
+    };
+    v.onwaiting = () => showLoader(true);
+    v.onplaying = () => showLoader(false);
+    v.oncanplay = () => showLoader(false);
+    v.ontimeupdate = () => { if (!_isYtMode) handleUnifiedTimeTick(); };
+  }
+
+  document.getElementById("back")?.addEventListener("click", () => { mediaSeek(getCurTime() - 10); scheduleControlsAutoHide(3000); });
+  document.getElementById("next")?.addEventListener("click", () => { mediaSeek(getCurTime() + 10); scheduleControlsAutoHide(3000); });
+  const muteBtn = document.getElementById("mute");
+  if (muteBtn) {
+    muteBtn.onclick = () => {
+      const m = !mediaIsMuted();
+      mediaSetMuted(m);
+      muteBtn.textContent = m ? "🔇" : "🔊";
+      scheduleControlsAutoHide(3000);
+    };
+  }
+  document.getElementById("download")?.addEventListener("click", downloadMergedMp4);
+  document.getElementById("pip")?.addEventListener("click", async () => {
+    if (_isYtMode || !v) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (v.requestPictureInPicture) await v.requestPictureInPicture();
+    } catch {}
+  });
+
+  const fsBtn = document.getElementById("fs");
+  const headerBar = document.getElementById("playerHeaderBar");
+  if (fsBtn && screen) {
+    fsBtn.onclick = async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await screen.requestFullscreen();
+          screen.orientation?.lock?.("landscape").catch(() => {});
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch {}
+    };
+  }
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement) {
+      headerBar?.classList.add("hidden");
+      if (fsBtn) fsBtn.textContent = "🗗";
+    } else {
+      headerBar?.classList.remove("hidden");
+      if (fsBtn) fsBtn.textContent = "⛶";
+    }
+    scheduleControlsAutoHide(2500);
+  });
+
+  const seekEl = document.getElementById("seek");
+  if (seekEl) {
+    seekEl.oninput = (e) => {
+      const d = getDuration();
+      if (d > 0) mediaSeek((e.target.value / 1000) * d);
+      scheduleControlsAutoHide(3000);
+    };
+  }
+
+  // Unified Touch & Mouse Gestures (Works on both YouTube Anti-Leak & HLS)
+  if (!screen) return;
+  let lastTapTime = 0, singleTapTimer = null, holdTimer = null;
+  let touchStartX = 0, touchStartY = 0, touchStartVol = 1, touchStartBright = 1, swipeMode = null;
+
+  function triggerRipple(side) {
+    const el = document.getElementById(side === "left" ? "rippleLeft" : "rippleRight");
+    if (!el) return;
+    el.classList.remove("hidden");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add("hidden"), 550);
+  }
+  function startHold2x() {
+    if (_isScreenLocked || isPaused()) return;
+    _normalSpeedBeforeHold = getSavedPlaybackRate();
+    mediaSetRate(2.0);
+    _holdSpeedActive = true;
+    showGestureHud("⚡ 2.0x Speed Holding...", 0);
+  }
+  function endHold2x() {
+    if (!_holdSpeedActive) return;
+    _holdSpeedActive = false;
+    mediaSetRate(_normalSpeedBeforeHold);
+    document.getElementById("gestureHud")?.classList.add("hidden");
+  }
+  function isIgnoredGestureTarget(t) {
+    return Boolean(t.closest("button") || t.closest("input") || t.closest("#settingsMenu") || t.closest("#ytStreamErrorBox") || t.closest("#playerControlsBar"));
+  }
+
+  screen.addEventListener("touchstart", (e) => {
+    if (_isScreenLocked || isIgnoredGestureTarget(e.target)) return;
+    const t = e.touches[0];
+    touchStartX = t.clientX; touchStartY = t.clientY;
+    touchStartVol = v ? v.volume : 1;
+    touchStartBright = _brightnessLevel;
+    swipeMode = null;
+    holdTimer = setTimeout(startHold2x, 480);
+  }, { passive: true });
+
+  screen.addEventListener("touchmove", (e) => {
+    if (_isScreenLocked || !e.touches[0]) return;
+    const dx = e.touches[0].clientX - touchStartX;
+    const dy = touchStartY - e.touches[0].clientY;
+    if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) {
+      clearTimeout(holdTimer);
+      const rect = screen.getBoundingClientRect();
+      const isLeft = (touchStartX - rect.left) < rect.width / 2;
+      const delta = dy / (rect.height * 0.75);
+      if (isLeft) {
+        swipeMode = "brightness";
+        _brightnessLevel = Math.min(1.6, Math.max(0.35, touchStartBright + delta));
+        const targetEl = _isYtMode ? document.getElementById("ytAntiLeakWrap") : v;
+        if (targetEl) targetEl.style.filter = `brightness(${_brightnessLevel.toFixed(2)})`;
+        showGestureHud(`☀️ Brightness ${Math.round(_brightnessLevel * 100)}%`, 900);
+      } else {
+        swipeMode = "volume";
+        const nv = Math.min(1, Math.max(0, touchStartVol + delta));
+        mediaSetVolume(nv);
+        mediaSetMuted(nv === 0);
+        showGestureHud(`🔊 Volume ${Math.round(nv * 100)}%`, 900);
+      }
+    }
+  }, { passive: true });
+
+  screen.addEventListener("touchend", () => { clearTimeout(holdTimer); endHold2x(); });
+  screen.addEventListener("mousedown", (e) => {
+    if (_isScreenLocked || isIgnoredGestureTarget(e.target)) return;
+    holdTimer = setTimeout(startHold2x, 500);
+  });
+  window.addEventListener("mouseup", () => { clearTimeout(holdTimer); endHold2x(); });
+
+  screen.addEventListener("click", (e) => {
+    if (_isScreenLocked || isIgnoredGestureTarget(e.target)) return;
+    if (swipeMode) { swipeMode = null; return; }
+    const now = Date.now();
+    const rect = screen.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    if (now - lastTapTime < 280) {
+      clearTimeout(singleTapTimer);
+      lastTapTime = 0;
+      if (relX < 0.4) { mediaSeek(getCurTime() - 10); triggerRipple("left"); }
+      else if (relX > 0.6) { mediaSeek(getCurTime() + 10); triggerRipple("right"); }
+      else { isPaused() ? mediaPlay() : mediaPause(); }
+      return;
+    }
+    lastTapTime = now;
+    singleTapTimer = setTimeout(() => {
+      const bar = _ctrlBar();
+      if (bar?.classList.contains("hidden-controls")) showPlayerControls(true);
+      else hidePlayerControlsNow();
+      document.getElementById("settingsMenu")?.classList.remove("show");
+    }, 280);
+  });
+
+  // Keyboard Shortcuts while Player Overlay is open
+  document.addEventListener("keydown", (e) => {
+    if (!document.getElementById("skyPlayerOverlay")?.classList.contains("show")) return;
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (e.code === "Space") { e.preventDefault(); isPaused() ? mediaPlay() : mediaPause(); }
+    else if (e.code === "ArrowLeft") { mediaSeek(getCurTime() - 10); showGestureHud("⏪ -10s"); }
+    else if (e.code === "ArrowRight") { mediaSeek(getCurTime() + 10); showGestureHud("⏩ +10s"); }
+    else if (e.key.toLowerCase() === "m") { const m = !mediaIsMuted(); mediaSetMuted(m); showGestureHud(m ? "🔇 Muted" : "🔊 Unmuted"); }
+    else if (e.key.toLowerCase() === "f") { document.getElementById("fs")?.click(); }
+  });
+})();
