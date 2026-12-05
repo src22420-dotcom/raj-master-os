@@ -1,6 +1,6 @@
 // =========================================================================
-// RAJ PROJECT — FINAL PERMANENT RWA SKY MASTER ENGINE | FILE 4/4: sky-portal.js
-// Connects sky-portal.html + sky-player.js + sky-tcs.js <-> bp_rwa_sky.py
+// RAJ PROJECT — FINAL PERMANENT RWA SKY MASTER ENGINE | FILE 3/3: sky-portal.js
+// PART 1/2 (Paste Part 2/2 directly below the end marker of this file)
 // =========================================================================
 
 const DEFAULT_API_BASE = "https://rwa.godarark224.workers.dev/edge";
@@ -19,8 +19,13 @@ const RWA_CORS_SAFE_HEADERS = {
   "source": "website"
 };
 
-const INSTANT_CACHE_PREFIX = "rwa_sky_icache_v2_";
-const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours instant cache (until manual 🔄 refresh)
+const INSTANT_CACHE_PREFIX = "rwa_sky_icache_v3_";
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+
+if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
 
 // =========================================================================
 // 0. EMBEDDED RWA SECURITY CLIENT (HMAC-SHA256 + AES-256-CBC) & INDEXEDDB
@@ -177,6 +182,8 @@ const SKY = {
     foldersBySeries: {},
     titlesByFolder: {}
   },
+  // Live Active Offline Downloads Map (Video + PDF progress bars in Downloads tab)
+  activeDownloads: {},
   // Courses State
   coursesCache: [],
   combosCache: [],
@@ -193,10 +200,10 @@ const SKY = {
     try { return JSON.parse(localStorage.getItem("rwa_attempted_tests_v1") || "{}"); } catch { return {}; }
   })(),
   bookmarkedKeySet: new Set(),
-  // Player & PDF State
+  // Player & Dual-Engine PDF State
   player: { lec: null, list: [], course: null, inlinePdfUrl: "", inlinePdfTitle: "" },
-  fullPdfState: { url: "", title: "", blobUrl: "" },
-  inlinePdfBlobUrl: "",
+  fullPdfState: { url: "", title: "", blobUrl: "", isCanvasMode: false, zoom: 1.25, pdfDoc: null },
+  inlinePdfState: { blobUrl: "", pdfDoc: null },
   // Checkout State
   checkout: { item: null, basePrice: 0, couponCode: "", couponDisc: 0, coinsUsed: 0, coinsDisc: 0, finalPrice: 0, lastUpiLabel: "UPI_1" },
   // Misc State
@@ -210,7 +217,7 @@ const SKY = {
 window.SKY = SKY;
 
 // =========================================================================
-// 1. PERSISTENT INSTANT CACHE + POLISHED SERVER LOADER + API CLIENTS
+// 1. PERSISTENT INSTANT CACHE, FAST THUMBS, LOADER & API CLIENTS
 // =========================================================================
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -223,6 +230,20 @@ function renderSkyLoader(title = "Server se connect ho raha hai...", sub = "Clou
       <div class="font-black text-sm text-blue-700 dark:text-sky-400">${esc(title)}</div>
       <div class="text-[11px] font-semibold text-slate-500">${esc(sub)}</div>
     </div>`;
+}
+
+/**
+ * Fast Banner / Thumbnail URL Optimizer:
+ * Converts heavy raw Google Drive links into instant resized CDN thumbnails (=w720)
+ */
+function optimizeFastThumbUrl(rawUrl) {
+  const u = String(rawUrl || "").replace(/\\\//g, "/").trim();
+  if (!u || !u.startsWith("http")) return "";
+  const m1 = u.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+  const m2 = u.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?.*?id=([^&]+)/i);
+  const driveId = (m1 && m1[1]) || (m2 && m2[1]) || "";
+  if (driveId) return `https://lh3.googleusercontent.com/d/${driveId}=w720`;
+  return u;
 }
 
 function icacheGet(key) {
@@ -585,31 +606,38 @@ function resolvePdfUrl(encPdf, signedPdf) {
 }
 
 /**
- * 100% AppX PDF Viewer URL Builder (Zero Google Drive UI!)
- * Converts Google Drive links into proxied binary PDF streams fed into the official
- * AppX PDF.js viewer so users NEVER see Google Drive or know where PDFs are hosted!
+ * Extracts BOTH PDF 1 & PDF 2 from any possible AppX / Worksheet field
+ * (checks pdf_link, ypdf_link, pdf_link2, ypdf_link2, file_link if PDF, download_links)
  */
-function normalizePdfToDirectBinaryUrl(rawUrl) {
-  const u = String(rawUrl || "").trim();
-  if (!u) return "";
-  const m1 = u.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
-  const m2 = u.match(/drive\.google\.com\/open\?id=([^&]+)/i);
-  const m3 = u.match(/drive\.google\.com\/uc\?.*?id=([^&]+)/i);
-  const driveId = (m1 && m1[1]) || (m2 && m2[1]) || (m3 && m3[1]) || "";
-  if (driveId) {
-    const directDl = `https://drive.google.com/uc?export=download&id=${driveId}`;
-    return `${PROXY_ALL_RAW}${encodeURIComponent(directDl)}`;
+function extractLecturePdfs(rawItem, vaultItem = {}) {
+  let p1 = vaultItem.drive_pdf1_url || resolvePdfUrl(rawItem.pdf_link || rawItem.ypdf_link || rawItem.pdf_encrypted_link, rawItem.ypdf_link2);
+  let p2 = vaultItem.drive_pdf2_url || resolvePdfUrl(rawItem.pdf_link2 || rawItem.pdf_encrypted_link2, rawItem.ypdf_link2);
+  if (p1 && p2 && p1 === p2) p2 = "";
+
+  // Check file_link (many AppX worksheets store their PDF URL directly inside file_link!)
+  const decFile = decryptAppX(rawItem.file_link || "");
+  if (decFile && decFile.startsWith("http") && (/\.pdf(\?|$)/i.test(decFile) || decFile.includes("drive.google.com/file"))) {
+    if (!p1) p1 = decFile;
+    else if (!p2 && p1 !== decFile) p2 = decFile;
   }
-  return u;
+
+  // Also check download_links array for any PDF entries
+  (rawItem.download_links || []).forEach(dl => {
+    const u = decryptAppX((dl && dl.path) || "");
+    if (u && u.startsWith("http") && /\.pdf(\?|$)/i.test(u)) {
+      if (!p1) p1 = u;
+      else if (!p2 && p1 !== u) p2 = u;
+    }
+  });
+  return { pdf1: p1 || "", pdf2: p2 || "" };
 }
 
-function buildAppXOnlyPdfViewerSrc(rawUrl) {
-  if (!rawUrl) return "";
-  if (rawUrl.startsWith("blob:")) {
-    return `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(rawUrl)}&save_flag=0&is_encrypted=0`;
-  }
-  const binaryUrl = normalizePdfToDirectBinaryUrl(rawUrl);
-  return `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(binaryUrl)}&save_flag=0&is_encrypted=0`;
+function extractDriveFileId(rawUrl) {
+  const u = String(rawUrl || "").trim();
+  const m1 = u.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+  const m2 = u.match(/drive\.google\.com\/(?:open|uc)\?.*?id=([^&]+)/i);
+  const m3 = u.match(/drive\.usercontent\.google\.com\/download\?.*?id=([^&]+)/i);
+  return (m1 && m1[1]) || (m2 && m2[1]) || (m3 && m3[1]) || "";
 }
 
 function extractQualitiesFromItem(item) {
@@ -621,7 +649,7 @@ function extractQualitiesFromItem(item) {
   }
   function addCand(rawQual, encPath, isM3u8Pri) {
     const u = decryptAppX(encPath);
-    if (!u || !u.startsWith("http") || u.includes("playlist_eof.m3u8") || /\.pdf(\?|$)/i.test(u)) return;
+    if (!u || !u.startsWith("http") || u.includes("playlist_eof.m3u8") || /\.pdf(\?|$)/i.test(u) || u.includes("drive.google.com/file")) return;
     let q = normQ(rawQual);
     if (!q) {
       const m = u.match(/\/(1080p|720p|480p|360p|240p|144p)\//i) || u.match(/bitrate=(1080|720|480|360|240)/i);
@@ -633,11 +661,10 @@ function extractQualitiesFromItem(item) {
   (item.livestream_links || []).forEach(q => addCand(q.quality, q.path, true));
   (item.download_links || []).forEach(q => addCand(q.quality, q.path, false));
   const decFile = decryptAppX(item.file_link || "");
-  if (decFile && !/\.pdf(\?|$)/i.test(decFile)) {
+  if (decFile && !/\.pdf(\?|$)/i.test(decFile) && !decFile.includes("drive.google.com/file")) {
     if (decFile.startsWith("http") && !decFile.includes("playlist_eof.m3u8")) addCand("720p", decFile, decFile.includes(".m3u8"));
     else if (!decFile.startsWith("http") && decFile.length >= 10 && decFile.length <= 15) rawMap["720p"] = decFile;
   }
-  // Strictly prefer 720p -> 480p order!
   const sorted = {};
   ["720p", "480p", "360p", "240p", "1080p", "144p"].forEach(k => { if (rawMap[k]) sorted[k] = rawMap[k]; });
   Object.keys(rawMap).forEach(k => { if (!sorted[k]) sorted[k] = rawMap[k]; });
@@ -651,7 +678,8 @@ function detectLectureHasVideo(rawItem, qMap, ytId, streamSource) {
   if (rawItem) {
     const mt = String(rawItem.material_type || rawItem.type || "").toUpperCase();
     if (mt === "PDF" || mt === "WORKSHEET" || mt === "NOTES" || String(rawItem.is_pdf) === "1") return false;
-    if (rawItem.file_link && !/\.pdf(\?|$)/i.test(String(rawItem.file_link))) return true;
+    const decF = decryptAppX(rawItem.file_link || "");
+    if (decF && !/\.pdf(\?|$)/i.test(decF) && !decF.includes("drive.google.com/file")) return true;
   }
   return false;
 }
@@ -715,7 +743,7 @@ function requireLoginPrompt(actionName = "yeh feature") {
 }
 
 // =========================================================================
-// 2. LIVE SERVER PROFILE SYNC & AUTO-SAVE TO ALL BACKENDS (POINTS #11 & #12)
+// 2. LIVE SERVER PROFILE SYNC & AUTO-SAVE TO ALL BACKENDS
 // =========================================================================
 async function syncFullUserProfileFromServerAndSave(silent = true) {
   if (!SKY.user || !SKY.user.token || isJwtExpired(SKY.user.token)) return;
@@ -740,7 +768,6 @@ async function syncFullUserProfileFromServerAndSave(silent = true) {
   saveLocalUser();
   refreshUserUiHeaders();
 
-  // Save complete user profile across BOTH backends (bp_rwa_sky + pdfsownlaoder)
   skyApi(`/api/v1/sky/${SKY.slug}/profile`, "POST", SKY.user).catch(() => {});
   skyApi(`/api/v1/sky/${SKY.slug}/session-register`, "POST", {
     user_id: SKY.user.user_id, name: SKY.user.name, phone: SKY.user.phone,
@@ -853,10 +880,11 @@ function applyBrandingAndToggles(b) {
   if (br.app_name) document.title = br.app_name;
 
   if (br.logo_url) {
+    const fastLogo = optimizeFastThumbUrl(br.logo_url);
     [1, 2].forEach(n => {
       const img = document.getElementById(`loginLogo${n}`);
       const fb = document.getElementById(`loginLogoFallback${n}`);
-      if (img) { img.src = br.logo_url; img.classList.remove("hidden"); }
+      if (img) { img.src = fastLogo; img.classList.remove("hidden"); }
       if (fb) fb.classList.add("hidden");
     });
   }
@@ -1119,7 +1147,7 @@ window.submitSkyLogin = async function() {
           name = idVal.includes("@") ? idVal.split("@")[0] : `Student ${idVal.slice(-4)}`;
           email = idVal.includes("@") ? idVal : "";
           phone = idVal;
-          skyToast("ℹ️ Portal Login (Server account batches ke liye OTP ya sahi password use karein)", "warning");
+          skyToast("ℹ️ Portal Login (Account batches ke liye OTP ya sahi password use karein)", "warning");
         }
       }
     }
@@ -1139,7 +1167,6 @@ window.submitSkyLogin = async function() {
     };
     if (reg.ok && reg.data.wallet) SKY.wallet = reg.data.wallet;
 
-    // Save complete profile to backend immediately
     await skyApi(`/api/v1/sky/${SKY.slug}/profile`, "POST", SKY.user).catch(() => {});
     if (token) syncFullUserProfileFromServerAndSave(false);
 
@@ -1154,7 +1181,7 @@ window.submitSkyLogin = async function() {
     refreshUserUiHeaders();
     await bootstrapSkyApp();
     await syncWalletAndStatuses();
-    await loadHomeBanners(true);
+    loadHomeBanners(true);
     if (SKY.activeView === "courses") loadCoursesList(true);
     else if (SKY.activeView === "tests") loadTestsList(SKY.testsCache.filterMode, true);
     skyToast(`✅ Welcome ${SKY.user.name}!`, "success");
@@ -1351,7 +1378,7 @@ window.switchSkyView = function(view, subArg = null) {
   else if (view === "tests") loadTestsList(subArg || "all", false);
   else if (view === "progress") loadProgressReport();
   else if (view === "notifications") loadNotificationsFeed();
-  else if (view === "downloads") renderDownloadsList();
+  else if (view === "downloads") { renderActiveDownloadsBar(); renderDownloadsList(); }
   else if (view === "profile") {
     refreshUserUiHeaders();
     syncFullUserProfileFromServerAndSave(true);
@@ -1394,11 +1421,20 @@ window.shareSkyApp = async function() {
 };
 
 // =========================================================================
-// 6. HOME AUTO-SLIDESHOW BANNER CAROUSEL (COURSES + TEST SERIES + ADMIN!)
+// 6. FAST PROGRESSIVE BANNER SLIDESHOW + NEXT-IMAGE PRELOADER
 // =========================================================================
+const _preloadedBannerImgs = new Set();
+function preloadBannerImage(url) {
+  if (!url || _preloadedBannerImgs.has(url)) return;
+  _preloadedBannerImgs.add(url);
+  const im = new Image();
+  im.decoding = "async";
+  im.src = url;
+}
+
 async function loadHomeBanners(forceRefresh = false) {
   if (!forceRefresh) {
-    const cached = icacheGet("banners_v2");
+    const cached = icacheGet("banners_v3");
     if (Array.isArray(cached) && cached.length > 0) {
       SKY.banners = cached;
       startBannerSlideshow();
@@ -1406,64 +1442,76 @@ async function loadHomeBanners(forceRefresh = false) {
     }
   }
 
-  const primary = await getPrimaryLiveToken();
-  const [adminBnrRes, cvCourses, liveTs0, cloudTs] = await Promise.all([
-    skyApi(`/api/v1/sky/${SKY.slug}/banners`),
-    fetchCourseVaultCourses(),
-    rwaLiveGet(`/get/test_series?start=0&search=&client_api_url=&exam_id=`, primary.token, primary.userId, { allowProxy: true }),
-    fetchTestVaultSeries()
-  ]);
-
   const slides = [];
   const seenKey = new Set();
   const pushSlide = (sl) => {
     const k = `${sl.action_type}:${sl.action_value || sl.title}`;
     if (!sl.title || seenKey.has(k)) return;
     seenKey.add(k);
-    slides.push(sl);
+    const fastImg = optimizeFastThumbUrl(sl.image_url);
+    slides.push({ ...sl, image_url: fastImg });
+    if (fastImg && slides.length <= 4) preloadBannerImage(fastImg);
   };
 
-  // 1. Admin Manual Banners & Backend Auto Banners
-  ((adminBnrRes.ok && adminBnrRes.data.banners) || []).forEach(b => pushSlide(b));
-
-  // 2. Top Courses with Banners
-  (cvCourses || []).slice(0, 6).forEach(c => {
-    const cid = String(c.course_id || c.id || "").trim();
-    if (!cid) return;
-    pushSlide({
-      banner_id: `crs_${cid}`,
-      badge: "NEW BATCH",
-      title: c.course_name || c.title || `Batch #${cid}`,
-      subtitle: "Paid Classes • Tap to Open",
-      image_url: String(c.drive_thumb_url || c.exam_logo || c.course_thumbnail || "").replace(/\\\//g, "/"),
-      action_type: "course",
-      action_value: cid,
-      created_ts: Number(c.ts || 0)
-    });
-  });
-
-  // 3. Top Test Series with Banners (Live + Cloud)
-  const tsList = [...((liveTs0 && liveTs0.data) || []), ...(cloudTs || [])];
-  tsList.slice(0, 8).forEach(ts => {
-    const sid = String(ts.id || ts.series_id || "").trim();
-    if (!sid) return;
-    pushSlide({
-      banner_id: `ts_${sid}`,
-      badge: "TEST SERIES",
-      title: ts.title || ts.name || `Test Series #${sid}`,
-      subtitle: "Official Mock Series • Tap to Open",
-      image_url: String(ts.logo || ts.banner || "").replace(/\\\//g, "/"),
-      action_type: "test_series",
-      action_value: sid,
-      created_ts: Number(ts.ts || 0)
-    });
-  });
-
-  if (slides.length) {
+  const commitSlides = () => {
+    if (!slides.length) return;
     SKY.banners = slides.slice(0, 12);
-    icacheSet("banners_v2", SKY.banners);
-    startBannerSlideshow();
-  }
+    icacheSet("banners_v3", SKY.banners);
+    if (!SKY.bannerTimer) startBannerSlideshow();
+    else renderActiveBanner();
+  };
+
+  // Progressive non-blocking fetches: whichever responds first updates banner immediately!
+  const primary = await getPrimaryLiveToken();
+
+  const p1 = skyApi(`/api/v1/sky/${SKY.slug}/banners`).then(r => {
+    ((r.ok && r.data.banners) || []).forEach(b => pushSlide(b));
+    commitSlides();
+  }).catch(() => {});
+
+  const p2 = rwaLiveGet(`/get/test_series?start=0&search=&client_api_url=&exam_id=`, primary.token, primary.userId, { allowProxy: true }).then(r => {
+    ((r && r.data) || []).slice(0, 5).forEach(ts => {
+      const sid = String(ts.id || ts.series_id || "").trim();
+      if (sid) pushSlide({
+        banner_id: `ts_${sid}`, badge: "TEST SERIES",
+        title: ts.title || ts.name || `Test Series #${sid}`,
+        subtitle: "Official Mock Series • Tap to Open",
+        image_url: ts.logo || ts.banner || "",
+        action_type: "test_series", action_value: sid
+      });
+    });
+    commitSlides();
+  }).catch(() => {});
+
+  const p3 = fetchCourseVaultCourses().then(cvCourses => {
+    (cvCourses || []).slice(0, 5).forEach(c => {
+      const cid = String(c.course_id || c.id || "").trim();
+      if (cid) pushSlide({
+        banner_id: `crs_${cid}`, badge: "NEW BATCH",
+        title: c.course_name || c.title || `Batch #${cid}`,
+        subtitle: "Paid Classes • Tap to Open",
+        image_url: c.drive_thumb_url || c.exam_logo || c.course_thumbnail || "",
+        action_type: "course", action_value: cid
+      });
+    });
+    commitSlides();
+  }).catch(() => {});
+
+  const p4 = fetchTestVaultSeries().then(cloudTs => {
+    (cloudTs || []).slice(0, 4).forEach(ts => {
+      const sid = String(ts.series_id || ts.id || "").trim();
+      if (sid) pushSlide({
+        banner_id: `ts_${sid}`, badge: "TEST SERIES",
+        title: ts.title || ts.name || `Test Series #${sid}`,
+        subtitle: "Official Mock Series • Tap to Open",
+        image_url: ts.logo || ts.banner || "",
+        action_type: "test_series", action_value: sid
+      });
+    });
+    commitSlides();
+  }).catch(() => {});
+
+  await Promise.all([p1, p2, p3, p4]);
 }
 
 function startBannerSlideshow() {
@@ -1499,6 +1547,12 @@ function renderActiveBanner() {
   const dots = document.getElementById("homeBannerDots");
   if (!b || !box) return;
 
+  // Preload next slide image immediately for instant transition
+  if (SKY.banners.length > 1) {
+    const nxt = SKY.banners[(SKY.bannerIdx + 1) % SKY.banners.length];
+    if (nxt && nxt.image_url) preloadBannerImage(nxt.image_url);
+  }
+
   const hasImg = b.image_url && b.image_url.startsWith("http");
   const flashHtml = (b.flash_sale_ends_ts && b.flash_sale_ends_ts > Math.floor(Date.now() / 1000))
     ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black ml-1">🔥 SALE</span>` : "";
@@ -1507,7 +1561,7 @@ function renderActiveBanner() {
        <button onclick="stepBannerSlide(1, event)" class="banner-slide-nav right-2">❯</button>` : "";
 
   box.innerHTML = hasImg
-    ? `${arrowsHtml}<img src="${esc(b.image_url)}" class="w-full h-full object-cover" onerror="this.style.display='none'">
+    ? `${arrowsHtml}<img src="${esc(b.image_url)}" loading="eager" decoding="async" class="w-full h-full object-cover" onerror="this.style.display='none'">
        <div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent text-white">
          <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-900 text-[9px] font-black">${esc(b.badge)}</span>${flashHtml}
          <div class="font-black text-sm mt-1 truncate">${esc(b.title)}</div>
@@ -1539,8 +1593,13 @@ function handleDeepLinkAction(actionType, actionVal) {
   else if (t === "url" && v) openExternalSmart(v);
 }
 
+// --- END OF PART 1/2 (Paste Part 2/2 directly below this line) ---
 // =========================================================================
-// 7. PAID CLASSES (INSTANT CACHE + CLEAN "CLOUD" LABELS + WORKSHEET PDF-ONLY)
+// PART 2/2 — PASTE DIRECTLY BELOW PART 1/2 IN sky-portal.js
+// =========================================================================
+
+// =========================================================================
+// 7. PAID CLASSES (INSTANT CACHE + WORKSHEET PDF-ONLY + SILENT FRESH LINKS)
 // =========================================================================
 function drawCoursesListHtml(userTokenExpired = false) {
   const comboStrip = document.getElementById("coursesComboStrip");
@@ -1585,7 +1644,7 @@ function drawCoursesListHtml(userTokenExpired = false) {
 
     return `
       <div class="sky-card overflow-hidden">
-        ${c.exam_logo ? `<img src="${esc(c.exam_logo)}" class="w-full h-40 object-cover" onerror="this.style.display='none'">` : ""}
+        ${c.exam_logo ? `<img src="${esc(optimizeFastThumbUrl(c.exam_logo))}" loading="lazy" decoding="async" class="w-full h-40 object-cover" onerror="this.style.display='none'">` : ""}
         <div class="p-3.5 space-y-2">
           <div class="flex items-center justify-between gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-black">☁️ Cloud</span>
@@ -1596,7 +1655,7 @@ function drawCoursesListHtml(userTokenExpired = false) {
           <div class="text-[11px] font-semibold text-slate-500">📂 ${esc(c.category)} ${c.total_videos ? `• 🎬 ${c.total_videos} Classes` : ""}</div>
           ${expHint}
           <div class="flex gap-2 pt-1">
-            <button onclick="openCourseByIdx(${idx})" class="rwa-btn-blue flex-1 py-2.5 text-xs">${c.is_enrolled ? "Open Classes →" : (c.access_mode === "demo" ? `Try ${c.demo_count} Free Demo →` : "🔒 Unlock Batch")}</button>
+            <button onclick="openCourseByIdx(${idx}, false)" class="rwa-btn-blue flex-1 py-2.5 text-xs">${c.is_enrolled ? "Open Classes →" : (c.access_mode === "demo" ? `Try ${c.demo_count} Free Demo →` : "🔒 Unlock Batch")}</button>
             ${!c.is_enrolled ? `<button onclick="openCourseCheckout(${idx})" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">Enroll</button>` : ""}
           </div>
         </div>
@@ -1611,7 +1670,6 @@ window.loadCoursesList = async function(forceRefresh = false) {
   document.getElementById("coursesBackBtn").classList.add("hidden");
   document.getElementById("lectureStatusFilters").classList.add("hidden");
 
-  // Instant Open from Cache (Zero repeated loading!)
   if (!forceRefresh) {
     if (SKY.memCache.coursesLoaded && SKY.coursesCache.length > 0) {
       drawCoursesListHtml(false);
@@ -1623,7 +1681,6 @@ window.loadCoursesList = async function(forceRefresh = false) {
       SKY.combosCache = diskCached.combos || [];
       SKY.memCache.coursesLoaded = true;
       drawCoursesListHtml(false);
-      // Warm cloud tokens silently in background so bound tokens work immediately
       getAllTokensForCourses(false).catch(() => {});
       return;
     }
@@ -1673,7 +1730,7 @@ window.loadCoursesList = async function(forceRefresh = false) {
     map.set(cid, {
       ...c,
       category: c.category && !/vault|mongodb|live server/i.test(c.category) ? c.category : "Paid Batch",
-      exam_logo: vc.drive_thumb_url || c.exam_logo || vc.exam_logo || "",
+      exam_logo: optimizeFastThumbUrl(vc.drive_thumb_url || c.exam_logo || vc.exam_logo || ""),
       playback_mode: vc.playback_mode || "vault_first"
     });
     if (c.course_name) seenNames.add(String(c.course_name).trim().toLowerCase());
@@ -1702,7 +1759,7 @@ window.loadCoursesList = async function(forceRefresh = false) {
       if (!SKY.courseTokenMap[cid] || !tokObj.isCloudPool) SKY.courseTokenMap[cid] = tokObj;
 
       const vc = cvMap[cid] || {};
-      const logo = String(vc.drive_thumb_url || it.course_thumbnail || it.exam_logo || it.image || "").replace(/\\\//g, "/");
+      const logo = optimizeFastThumbUrl(vc.drive_thumb_url || it.course_thumbnail || it.exam_logo || it.image || "");
       const rule = rulesMap[cid] || {};
       const enr = enrolledMap[cid] || null;
 
@@ -1743,7 +1800,7 @@ window.loadCoursesList = async function(forceRefresh = false) {
       course_id: cid,
       course_name: vc.course_name || vc.title || `Batch #${cid}`,
       category: vc.exam_category || vc.category || "Paid Batch",
-      exam_logo: String(vc.drive_thumb_url || vc.exam_logo || vc.course_thumbnail || "").replace(/\\\//g, "/"),
+      exam_logo: optimizeFastThumbUrl(vc.drive_thumb_url || vc.exam_logo || vc.course_thumbnail || ""),
       playback_mode: vc.playback_mode || "vault_first",
       price_inr: Number(rule.price_inr !== undefined ? rule.price_inr : 0),
       mrp_inr: Number(rule.mrp_inr || 0), validity_days: Number(rule.validity_days || 365),
@@ -1829,7 +1886,7 @@ window.openCourseByIdx = async function(idx, forceRefresh = false) {
       mergedSubs.push({
         subject_id: sid,
         subject_name: s.subject_name || s.subjectname || s.name || `Subject #${sid}`,
-        subject_logo: String(vs.drive_logo_url || s.subject_logo || vs.subject_logo || "").replace(/\\\//g, "/")
+        subject_logo: optimizeFastThumbUrl(vs.drive_logo_url || s.subject_logo || vs.subject_logo || "")
       });
     }
   });
@@ -1852,7 +1909,7 @@ function renderCourseSubjects(subjects) {
   document.getElementById("coursesListBody").innerHTML = SKY.courseNav.subjects.map((s, idx) => `
     <div onclick="openCourseSubjectByIdx(${idx}, false)" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
       <div class="flex items-center gap-3 min-w-0">
-        ${s.subject_logo ? `<img src="${esc(s.subject_logo)}" class="w-11 h-11 rounded-xl object-cover shrink-0" onerror="this.style.display='none'">` : `<div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 font-black flex items-center justify-center shrink-0">📘</div>`}
+        ${s.subject_logo ? `<img src="${esc(optimizeFastThumbUrl(s.subject_logo))}" loading="lazy" class="w-11 h-11 rounded-xl object-cover shrink-0" onerror="this.style.display='none'">` : `<div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 font-black flex items-center justify-center shrink-0">📘</div>`}
         <div class="min-w-0">
           <div class="font-black text-sm truncate">${esc(s.subject_name)}</div>
           <div class="text-[11px] text-blue-600 font-bold">Open Topics / Classes →</div>
@@ -1969,21 +2026,22 @@ window.openCourseTopicByIdx = async function(tidx, forceRefresh = false) {
     const ytId = vl.yt_video_id || ((!bestQ.startsWith("http") && bestQ.length >= 10 && bestQ.length <= 15) ? bestQ : "");
     const streamSrc = (ytId && (vl.playback_mode || "vault_first") !== "hls_live") ? ytId : bestQ;
     const hasVideo = detectLectureHasVideo(l, qMap, ytId, streamSrc);
+    const pdfs = extractLecturePdfs(l, vl);
 
     merged.push({
       lecture_id: lid,
       seq_code: String(i + 1).padStart(3, "0"),
       title: l.Title || l.title || vl.title || `Class #${i + 1}`,
       date_and_time: l.date_and_time || vl.date_and_time || "",
-      thumbnail: String(vl.drive_thumb_url || l.thumbnail || "").replace(/\\\//g, "/"),
+      thumbnail: optimizeFastThumbUrl(vl.drive_thumb_url || l.thumbnail || ""),
       yt_video_id: ytId,
       playback_mode: vl.playback_mode || SKY.courseModeMap[cid] || "vault_first",
       has_video: hasVideo,
       stream_type: ytId ? "youtube" : "hls",
       stream_source: streamSrc,
       qualities: qMap,
-      pdf1_url: vl.drive_pdf1_url || resolvePdfUrl(l.pdf_link || l.ypdf_link, l.ypdf_link2),
-      pdf2_url: vl.drive_pdf2_url || resolvePdfUrl(l.pdf_link2, l.ypdf_link2),
+      pdf1_url: pdfs.pdf1,
+      pdf2_url: pdfs.pdf2,
       _live: true
     });
   });
@@ -1995,20 +2053,21 @@ window.openCourseTopicByIdx = async function(tidx, forceRefresh = false) {
     const ytId = vl.yt_video_id || "";
     const streamSrc = ytId || vl.source_video_url || "";
     const hasVideo = detectLectureHasVideo(vl, {}, ytId, streamSrc);
+    const pdfs = extractLecturePdfs(vl, vl);
     merged.push({
       lecture_id: lid,
       seq_code: String(merged.length + 1).padStart(3, "0"),
       title: vl.title || vl.Title || `Class #${lid}`,
       date_and_time: vl.date_and_time || "",
-      thumbnail: String(vl.drive_thumb_url || vl.thumbnail || "").replace(/\\\//g, "/"),
+      thumbnail: optimizeFastThumbUrl(vl.drive_thumb_url || vl.thumbnail || ""),
       yt_video_id: ytId,
       playback_mode: vl.playback_mode || "vault_first",
       has_video: hasVideo,
       stream_type: ytId ? "youtube" : "hls",
       stream_source: streamSrc,
       qualities: {},
-      pdf1_url: vl.drive_pdf1_url || "",
-      pdf2_url: vl.drive_pdf2_url || "",
+      pdf1_url: pdfs.pdf1,
+      pdf2_url: pdfs.pdf2,
       _live: false
     });
   });
@@ -2062,7 +2121,6 @@ function renderCourseLectures(lectures) {
     const st = SKY.lectureStatuses[l.lecture_id] || "not_complete";
     const badge = statusLabelBadge(st);
 
-    // Point #2: Worksheet / PDF-only check — show Watch Video ONLY if video exists!
     const hasVid = l.has_video !== undefined ? Boolean(l.has_video) : detectLectureHasVideo(l, l.qualities, l.yt_video_id, l.stream_source);
     const hasPdf1 = Boolean(l.pdf1_url);
     const hasPdf2 = Boolean(l.pdf2_url);
@@ -2108,7 +2166,10 @@ window.openCourseUnlockFromNav = function() {
   if (c) openUnlockModal({ item_id: c.course_id, item_type: "course", item_title: c.course_name, price_inr: c.price_inr || 499 });
 };
 
-// Point #9: Always fetch fresh PDF link on click so signed links never expire!
+/**
+ * Silent Fresh Link Fetcher (Zero annoying toast popups!)
+ * Always fetches fresh signed video/PDF URLs silently on click so links never expire.
+ */
 async function fetchFreshLectureMediaLinks(lec, course) {
   if (!lec || !lec.lecture_id) return lec;
   const cid = course && course.course_id;
@@ -2145,10 +2206,9 @@ async function fetchFreshLectureMediaLinks(lec, course) {
       lec.qualities = { ...(lec.qualities || {}), ...fMap };
       lec.stream_source = lec.qualities["720p"] || lec.qualities["480p"] || Object.values(lec.qualities)[0];
     }
-    const p1 = resolvePdfUrl(liveDetails.pdf_link || liveDetails.ypdf_link, liveDetails.ypdf_link2);
-    const p2 = resolvePdfUrl(liveDetails.pdf_link2, liveDetails.ypdf_link2);
-    if (p1) lec.pdf1_url = p1;
-    if (p2) lec.pdf2_url = p2;
+    const freshPdfs = extractLecturePdfs(liveDetails, cvLec || {});
+    if (freshPdfs.pdf1) lec.pdf1_url = freshPdfs.pdf1;
+    if (freshPdfs.pdf2) lec.pdf2_url = freshPdfs.pdf2;
   }
   return lec;
 }
@@ -2156,11 +2216,16 @@ async function fetchFreshLectureMediaLinks(lec, course) {
 window.openLecturePdfByIdx = async function(idx, num) {
   const l = SKY.courseNav.lectures[idx];
   if (!l) return;
-  skyToast("📄 Fresh PDF link server se load ho raha hai...", "info");
+  const title = `${l.title}${num === 2 ? " (PDF 2)" : ""}`;
+  // Open viewer immediately with clean loading state, silently fetch fresh PDF link
+  openFullscreenPdfLoading(title);
   await fetchFreshLectureMediaLinks(l, SKY.courseNav.course);
   const u = num === 2 ? l.pdf2_url : l.pdf1_url;
-  if (u) openFullscreenPdf(u, `${l.title}${num === 2 ? " (PDF 2)" : ""}`);
-  else skyToast("⚠️ Is class ka PDF link nahi mila.", "warning");
+  if (u) openFullscreenPdf(u, title, false);
+  else {
+    closeFullscreenPdf();
+    skyToast("⚠️ Is class ka PDF abhi uplabdh nahi hai.", "warning");
+  }
 };
 
 window.filterLecturesByStatus = function(status, btn) {
@@ -2202,8 +2267,212 @@ window.cycleLectureStatusCardByIdx = async function(idx) {
 };
 
 // =========================================================================
-// 8. CLEAN BORDERLESS VIDEO PLAYER + APPX-ONLY PDF + IN-APP OFFLINE SAVER
+// 8. BULLETPROOF DUAL-ENGINE APPX + PDF.JS CANVAS VIEWER (ZERO "0 OF 0" BUG!)
+//    + LIVE PROGRESS BAR IN 📥 DOWNLOADS TAB
 // =========================================================================
+function isValidPdfBytes(u8) {
+  if (!u8 || u8.length < 16) return false;
+  const maxScan = Math.min(1024, u8.length - 4);
+  for (let i = 0; i < maxScan; i++) {
+    if (u8[i] === 0x25 && u8[i + 1] === 0x50 && u8[i + 2] === 0x44 && u8[i + 3] === 0x46) {
+      return true; // "%PDF"
+    }
+  }
+  return false;
+}
+
+/**
+ * Fetches verified binary PDF bytes from ANY source:
+ * - Local Offline blob: URLs
+ * - Google Drive links (tries usercontent confirm=t + uc confirm=t via proxy)
+ * - Direct CDN / ClassX PDFs (direct -> raw proxy -> worker fallback)
+ */
+async function fetchVerifiedPdfUint8(rawUrl, onProgress = null) {
+  const u = String(rawUrl || "").trim();
+  if (!u) return null;
+
+  const candidates = [];
+  if (u.startsWith("blob:")) {
+    candidates.push(u);
+  } else {
+    const driveId = extractDriveFileId(u);
+    if (driveId) {
+      candidates.push(
+        `${PROXY_ALL_RAW}${encodeURIComponent(`https://drive.usercontent.google.com/download?id=${driveId}&export=download&confirm=t`)}`,
+        `${PROXY_ALL_RAW}${encodeURIComponent(`https://drive.google.com/uc?export=download&confirm=t&id=${driveId}`)}`,
+        `${RWA_DEDICATED_WORKER}${encodeURIComponent(`https://drive.usercontent.google.com/download?id=${driveId}&export=download&confirm=t`)}`
+      );
+    } else {
+      candidates.push(
+        u,
+        `${PROXY_ALL_RAW}${encodeURIComponent(u)}`,
+        `${RWA_DEDICATED_WORKER}${encodeURIComponent(u)}`
+      );
+    }
+  }
+
+  for (const cand of candidates) {
+    try {
+      const res = await fetch(cand, { cache: "no-store" });
+      if (!res.ok) continue;
+      const total = Number(res.headers.get("content-length") || 0);
+      let u8 = null;
+      if (res.body && total > 0 && onProgress) {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let got = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.length;
+          onProgress(Math.min(96, Math.round((got / total) * 100)), got, total);
+        }
+        const merged = new Uint8Array(got);
+        let off = 0;
+        chunks.forEach(c => { merged.set(c, off); off += c.length; });
+        u8 = merged;
+      } else {
+        u8 = new Uint8Array(await res.arrayBuffer());
+      }
+      if (isValidPdfBytes(u8)) return u8;
+    } catch {}
+  }
+  return null;
+}
+
+async function renderPdfPagesIntoCanvasWrap(pdfDoc, wrapEl, scale, pageBadgeEl) {
+  if (!pdfDoc || !wrapEl) return;
+  wrapEl.innerHTML = "";
+  const totalPages = pdfDoc.numPages || 0;
+  if (pageBadgeEl) {
+    pageBadgeEl.textContent = `${totalPages} Pages`;
+    pageBadgeEl.classList.remove("hidden");
+  }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const maxWidth = Math.max(300, (wrapEl.clientWidth || window.innerWidth) - 18);
+
+  for (let pNum = 1; pNum <= totalPages; pNum++) {
+    const page = await pdfDoc.getPage(pNum);
+    const baseVp = page.getViewport({ scale: 1 });
+    const fitScale = (maxWidth / baseVp.width) * (scale || 1);
+    const viewport = page.getViewport({ scale: fitScale * dpr });
+
+    const canvas = document.createElement("canvas");
+    canvas.className = "pdf-canvas-page";
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.style.width = `${Math.floor(viewport.width / dpr)}px`;
+    canvas.style.height = `${Math.floor(viewport.height / dpr)}px`;
+    wrapEl.appendChild(canvas);
+
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+  }
+}
+
+function openFullscreenPdfLoading(title) {
+  document.getElementById("fullPdfTitle").textContent = title || "PDF Viewer";
+  document.getElementById("fullPdfPageBadge")?.classList.add("hidden");
+  document.getElementById("fullPdfZoomOut")?.classList.add("hidden");
+  document.getElementById("fullPdfZoomIn")?.classList.add("hidden");
+  document.getElementById("fullPdfFrame").classList.add("hidden");
+  document.getElementById("fullPdfFrame").src = "";
+  const cWrap = document.getElementById("fullPdfCanvasWrap");
+  cWrap.classList.remove("hidden");
+  cWrap.innerHTML = `<div style="margin:auto;padding:30px;text-align:center;color:#fff;display:flex;flex-direction:column;align-items:center;gap:10px;"><div class="spinner-ring"></div><div style="font-weight:800;font-size:13px;">PDF load ho raha hai...</div></div>`;
+  const ov = document.getElementById("skyPdfOverlay");
+  ov.classList.remove("hidden"); ov.classList.add("flex");
+}
+
+window.openFullscreenPdf = async function(url, title = "PDF Notes", isOfflineBlob = false) {
+  if (!url) return;
+  if (SKY.fullPdfState.blobUrl && SKY.fullPdfState.blobUrl !== url) {
+    try { URL.revokeObjectURL(SKY.fullPdfState.blobUrl); } catch {}
+  }
+  SKY.fullPdfState = { url, title, blobUrl: isOfflineBlob ? url : "", isCanvasMode: false, zoom: 1.0, pdfDoc: null };
+
+  const ov = document.getElementById("skyPdfOverlay");
+  const frame = document.getElementById("fullPdfFrame");
+  const cWrap = document.getElementById("fullPdfCanvasWrap");
+  const badge = document.getElementById("fullPdfPageBadge");
+
+  document.getElementById("fullPdfTitle").textContent = title;
+  document.getElementById("fullPdfOfflineSaveBtn")?.classList.toggle("hidden", Boolean(isOfflineBlob));
+  ov.classList.remove("hidden"); ov.classList.add("flex");
+
+  const needsNativePdfJs = isOfflineBlob || url.startsWith("blob:") || Boolean(extractDriveFileId(url));
+
+  // Case A: Direct AppX CDN PDF -> Open in official AppX viewer (fast) + binary fallback if needed
+  if (!needsNativePdfJs) {
+    frame.classList.remove("hidden");
+    cWrap.classList.add("hidden");
+    badge?.classList.add("hidden");
+    document.getElementById("fullPdfZoomOut")?.classList.add("hidden");
+    document.getElementById("fullPdfZoomIn")?.classList.add("hidden");
+    frame.src = `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(url)}&save_flag=0&is_encrypted=0`;
+    return;
+  }
+
+  // Case B: Google Drive PDF or Offline Blob PDF -> Built-In PDF.js Canvas Renderer (Zero Google UI, Zero 0-of-0 bug!)
+  frame.classList.add("hidden");
+  frame.src = "";
+  cWrap.classList.remove("hidden");
+  cWrap.innerHTML = `<div style="margin:auto;padding:30px;text-align:center;color:#fff;display:flex;flex-direction:column;align-items:center;gap:10px;"><div class="spinner-ring"></div><div style="font-weight:800;font-size:13px;">PDF pages render ho rahe hain...</div></div>`;
+
+  const u8 = await fetchVerifiedPdfUint8(url);
+  if (u8 && window.pdfjsLib) {
+    try {
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: u8 }).promise;
+      SKY.fullPdfState.isCanvasMode = true;
+      SKY.fullPdfState.pdfDoc = pdfDoc;
+      document.getElementById("fullPdfZoomOut")?.classList.remove("hidden");
+      document.getElementById("fullPdfZoomIn")?.classList.remove("hidden");
+      await renderPdfPagesIntoCanvasWrap(pdfDoc, cWrap, SKY.fullPdfState.zoom, badge);
+      return;
+    } catch {}
+  }
+
+  // Final safety fallback if pdfjs failed: try AppX viewer with proxied binary URL
+  const driveId = extractDriveFileId(url);
+  const fbUrl = driveId
+    ? `${PROXY_ALL_RAW}${encodeURIComponent(`https://drive.usercontent.google.com/download?id=${driveId}&export=download&confirm=t`)}`
+    : url;
+  cWrap.classList.add("hidden");
+  frame.classList.remove("hidden");
+  frame.src = `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(fbUrl)}&save_flag=0&is_encrypted=0`;
+};
+
+window.adjustFullPdfZoom = async function(delta) {
+  if (!SKY.fullPdfState.isCanvasMode || !SKY.fullPdfState.pdfDoc) return;
+  SKY.fullPdfState.zoom = Math.min(2.2, Math.max(0.7, Number((SKY.fullPdfState.zoom + delta).toFixed(2))));
+  await renderPdfPagesIntoCanvasWrap(
+    SKY.fullPdfState.pdfDoc,
+    document.getElementById("fullPdfCanvasWrap"),
+    SKY.fullPdfState.zoom,
+    document.getElementById("fullPdfPageBadge")
+  );
+};
+
+window.toggleFullPdfNight = function() {
+  document.getElementById("fullPdfFrame")?.classList.toggle("pdf-night-invert");
+  document.getElementById("fullPdfCanvasWrap")?.classList.toggle("pdf-night-invert");
+};
+
+window.closeFullscreenPdf = function() {
+  const f = document.getElementById("fullPdfFrame");
+  if (f) { f.src = ""; f.classList.remove("pdf-night-invert"); }
+  const cWrap = document.getElementById("fullPdfCanvasWrap");
+  if (cWrap) { cWrap.innerHTML = ""; cWrap.classList.remove("pdf-night-invert"); }
+  if (SKY.fullPdfState.blobUrl) {
+    try { URL.revokeObjectURL(SKY.fullPdfState.blobUrl); } catch {}
+    SKY.fullPdfState.blobUrl = "";
+  }
+  SKY.fullPdfState.pdfDoc = null;
+  const ov = document.getElementById("skyPdfOverlay");
+  ov.classList.add("hidden"); ov.classList.remove("flex");
+};
+
+// ---- Player Bridge & Inline PDF (Silent Fresh Fetch + Dual-Engine PDF) ----
 window.playLectureByIdx = function(idx) {
   const lec = SKY.courseNav.lectures[idx];
   if (lec) window.openSkyPlayer(lec, SKY.courseNav.lectures, SKY.courseNav.course);
@@ -2250,7 +2519,6 @@ window.openSkyPlayer = async function(lec, list = [], course = {}) {
 
   const urlInput = document.getElementById("url");
 
-  // Direct offline blob play (from Downloads -> Videos)
   if (lec._isOfflineBlob && lec.stream_source) {
     document.getElementById("playerBtnPdf1")?.classList.add("hidden");
     document.getElementById("playerBtnPdf2")?.classList.add("hidden");
@@ -2259,13 +2527,13 @@ window.openSkyPlayer = async function(lec, list = [], course = {}) {
     return;
   }
 
-  // Point #9: ALWAYS fetch fresh video & PDF link on every click so links never expire!
+  // Show spinner inside player while silently fetching fresh link
+  document.getElementById("bufferLoader")?.classList.remove("hidden");
   await fetchFreshLectureMediaLinks(lec, course);
 
   document.getElementById("playerBtnPdf1")?.classList.toggle("hidden", !lec.pdf1_url);
   document.getElementById("playerBtnPdf2")?.classList.toggle("hidden", !lec.pdf2_url);
 
-  // Vault YouTube (strictly 720p/480p handled by sky-player.js)
   if (lec.yt_video_id && lec.playback_mode !== "hls_live") {
     if (urlInput) urlInput.value = lec.yt_video_id;
     if (typeof window.startSkyPlayerMedia === "function") window.startSkyPlayerMedia(false);
@@ -2278,7 +2546,8 @@ window.openSkyPlayer = async function(lec, list = [], course = {}) {
   ).trim();
 
   if (!finalSrc) {
-    skyToast("⚠️ Is class ka video link fetch nahi hua — 'Report Error' dabayein.", "warning");
+    document.getElementById("bufferLoader")?.classList.add("hidden");
+    skyToast("⚠️ Is class ka video link uplabdh nahi hai.", "warning");
     return;
   }
   if (urlInput) urlInput.value = finalSrc;
@@ -2317,30 +2586,67 @@ window.cycleActiveLectureStatus = async function() {
   updatePlayerStatusBtn();
 };
 
-// Point #3 & #9: Inline PDF inside Player ALWAYS uses AppX Viewer (Zero Google Drive UI!)
 window.openInlinePlayerPdf = async function(num) {
   const lec = SKY.player.lec;
   if (!lec) return;
-  skyToast("📄 Fresh PDF load ho raha hai...", "info");
+  const box = document.getElementById("inlinePlayerPdfBox");
+  const frame = document.getElementById("inlinePlayerPdfFrame");
+  const cWrap = document.getElementById("inlinePdfCanvasWrap");
+  const badge = document.getElementById("inlinePdfPageBadge");
+
+  box.classList.remove("hidden");
+  frame.classList.add("hidden");
+  cWrap.classList.remove("hidden");
+  cWrap.innerHTML = `<div style="margin:auto;padding:26px;text-align:center;color:#fff;display:flex;flex-direction:column;align-items:center;gap:8px;"><div class="spinner-ring"></div><div style="font-size:12px;font-weight:800;">PDF load ho raha hai...</div></div>`;
+  box.scrollIntoView({ behavior: "smooth" });
+
   await fetchFreshLectureMediaLinks(lec, SKY.player.course);
   const u = num === 2 ? lec.pdf2_url : lec.pdf1_url;
-  if (!u) return skyToast("PDF uplabdh nahi hai.", "warning");
+  if (!u) {
+    closeInlinePlayerPdf();
+    return skyToast("PDF uplabdh nahi hai.", "warning");
+  }
   SKY.player.inlinePdfUrl = u;
   SKY.player.inlinePdfTitle = `${lec.title || "Class Notes"}${num === 2 ? " (PDF 2)" : ""}`;
-  document.getElementById("inlinePlayerPdfFrame").src = buildAppXOnlyPdfViewerSrc(u);
-  document.getElementById("inlinePlayerPdfBox").classList.remove("hidden");
-  document.getElementById("inlinePlayerPdfBox").scrollIntoView({ behavior: "smooth" });
+
+  if (!extractDriveFileId(u) && !u.startsWith("blob:")) {
+    cWrap.classList.add("hidden");
+    frame.classList.remove("hidden");
+    if (badge) badge.textContent = "";
+    frame.src = `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(u)}&save_flag=0&is_encrypted=0`;
+    return;
+  }
+
+  const u8 = await fetchVerifiedPdfUint8(u);
+  if (u8 && window.pdfjsLib) {
+    try {
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: u8 }).promise;
+      SKY.inlinePdfState.pdfDoc = pdfDoc;
+      await renderPdfPagesIntoCanvasWrap(pdfDoc, cWrap, 1.0, badge);
+      return;
+    } catch {}
+  }
+
+  cWrap.classList.add("hidden");
+  frame.classList.remove("hidden");
+  const driveId = extractDriveFileId(u);
+  const fbUrl = driveId
+    ? `${PROXY_ALL_RAW}${encodeURIComponent(`https://drive.usercontent.google.com/download?id=${driveId}&export=download&confirm=t`)}`
+    : u;
+  frame.src = `https://pdfweb.classx.co.in/pdfjs-latest/web/viewer.html?file=${encodeURIComponent(fbUrl)}&save_flag=0&is_encrypted=0`;
 };
 
 window.closeInlinePlayerPdf = function() {
   const f = document.getElementById("inlinePlayerPdfFrame");
   if (f) { f.src = ""; f.classList.remove("pdf-night-invert"); }
-  if (SKY.inlinePdfBlobUrl) { try { URL.revokeObjectURL(SKY.inlinePdfBlobUrl); } catch {} SKY.inlinePdfBlobUrl = ""; }
+  const cWrap = document.getElementById("inlinePdfCanvasWrap");
+  if (cWrap) { cWrap.innerHTML = ""; cWrap.classList.remove("pdf-night-invert"); }
   document.getElementById("inlinePlayerPdfBox")?.classList.add("hidden");
 };
 
 window.toggleInlinePdfNight = function() {
   document.getElementById("inlinePlayerPdfFrame")?.classList.toggle("pdf-night-invert");
+  document.getElementById("inlinePdfCanvasWrap")?.classList.toggle("pdf-night-invert");
 };
 
 window.reportActiveLectureError = async function() {
@@ -2357,48 +2663,69 @@ window.reportActiveLectureError = async function() {
   if (res.ok) skyToast("🚩 Report sent to Admin! Reply Help Support mein dikhega.", "success");
 };
 
-// Fullscreen AppX-Only PDF Viewer
-window.openFullscreenPdf = function(url, title = "PDF Notes", isOfflineBlob = false) {
-  if (!url) return;
-  if (SKY.fullPdfState.blobUrl && SKY.fullPdfState.blobUrl !== url) {
-    try { URL.revokeObjectURL(SKY.fullPdfState.blobUrl); } catch {}
-    SKY.fullPdfState.blobUrl = "";
-  }
-  SKY.fullPdfState = { url, title, blobUrl: isOfflineBlob ? url : "" };
-  document.getElementById("fullPdfTitle").textContent = title;
-  document.getElementById("fullPdfOfflineSaveBtn")?.classList.toggle("hidden", Boolean(isOfflineBlob));
-  document.getElementById("fullPdfFrame").src = buildAppXOnlyPdfViewerSrc(url);
-  const ov = document.getElementById("skyPdfOverlay");
-  ov.classList.remove("hidden"); ov.classList.add("flex");
+// ---- Live Downloads Tab Progress Engine (Videos + PDFs!) ----
+window.skyUpdateActiveDownload = function(dlId, info) {
+  SKY.activeDownloads[dlId] = info;
+  renderActiveDownloadsBar();
 };
 
-window.closeFullscreenPdf = function() {
-  const f = document.getElementById("fullPdfFrame");
-  if (f) { f.src = ""; f.classList.remove("pdf-night-invert"); }
-  if (SKY.fullPdfState.blobUrl) {
-    try { URL.revokeObjectURL(SKY.fullPdfState.blobUrl); } catch {}
-    SKY.fullPdfState.blobUrl = "";
-  }
-  const ov = document.getElementById("skyPdfOverlay");
-  ov.classList.add("hidden"); ov.classList.remove("flex");
+window.skyFinishActiveDownload = function(dlId) {
+  delete SKY.activeDownloads[dlId];
+  renderActiveDownloadsBar();
+  if (SKY.activeView === "downloads") renderDownloadsList();
 };
 
-// Point #5: 100% In-App Offline PDF Download (Saves PDF Blob into IndexedDB — Zero External Browser Download!)
+function renderActiveDownloadsBar() {
+  const entries = Object.values(SKY.activeDownloads || {});
+  const dot = document.getElementById("topDlDot");
+  if (dot) {
+    dot.textContent = String(entries.length);
+    dot.style.display = entries.length > 0 ? "flex" : "none";
+  }
+
+  const box = document.getElementById("activeDownloadsProgressBox");
+  if (!box) return;
+  if (!entries.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+
+  box.classList.remove("hidden");
+  box.innerHTML = entries.map(d => `
+    <div class="sky-card p-3.5 border-l-4 border-blue-600 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="font-black text-xs truncate">${d.type === "pdf" ? "📄" : "🎬"} ${esc(d.title)}</div>
+          <div class="text-[10px] font-bold text-blue-700 mt-0.5">${esc(d.detail || `Downloading ${d.pct}%`)}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-black">${d.pct}%</span>
+          ${d.type === "video" ? `<button onclick="cancelSkyVideoDownload('${esc(d.id)}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-black border-0 cursor-pointer">✕</button>` : ""}
+        </div>
+      </div>
+      <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+        <div class="h-full bg-gradient-to-r from-blue-600 to-sky-500 transition-all duration-200" style="width:${Math.max(2, d.pct)}%"></div>
+      </div>
+    </div>`).join("");
+}
+
 async function savePdfBlobOfflineInApp(rawUrl, title) {
   if (!rawUrl) return;
-  skyToast("📥 PDF app mein offline save ho raha hai...", "info");
-  try {
-    const binUrl = normalizePdfToDirectBinaryUrl(rawUrl);
-    let r = null;
-    try { r = await fetch(binUrl); } catch {}
-    if (!r || !r.ok) {
-      const proxied = binUrl.includes("workers.dev") ? binUrl : `${PROXY_ALL_RAW}${encodeURIComponent(binUrl)}`;
-      r = await fetch(proxied);
-    }
-    if (!r || !r.ok) throw new Error("PDF fetch failed");
-    const blob = await r.blob();
-    if (!blob || blob.size < 100) throw new Error("Empty PDF");
+  const dlId = "pdf_dl_" + Date.now();
+  skyToast("📥 PDF offline download shuru! 📥 Downloads mein progress dekhein.", "info");
+  window.skyUpdateActiveDownload(dlId, { id: dlId, type: "pdf", title: title || "PDF", pct: 10, detail: "Fetching PDF..." });
 
+  try {
+    const u8 = await fetchVerifiedPdfUint8(rawUrl, (pct, got, tot) => {
+      window.skyUpdateActiveDownload(dlId, {
+        id: dlId, type: "pdf", title: title || "PDF", pct,
+        detail: `Downloading ${pct}% (${(got / 1048576).toFixed(2)}/${(tot / 1048576).toFixed(2)} MB)`
+      });
+    });
+    if (!u8) throw new Error("PDF data unavailable");
+
+    const blob = new Blob([u8], { type: "application/pdf" });
     const pdfId = "pdf_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
     await window.rwaIdbSet(`offline_pdf_blob_${pdfId}`, blob);
 
@@ -2410,8 +2737,12 @@ async function savePdfBlobOfflineInApp(rawUrl, title) {
       ...arr.filter(x => x.title !== title)
     ].slice(0, 60);
     localStorage.setItem(key, JSON.stringify(arr));
-    skyToast("✅ PDF offline save ho gaya! Downloads → PDFs se bina net dekhein.", "success");
+
+    window.skyUpdateActiveDownload(dlId, { id: dlId, type: "pdf", title: title || "PDF", pct: 100, detail: "✅ Saved Offline!" });
+    setTimeout(() => window.skyFinishActiveDownload(dlId), 1200);
+    skyToast("✅ PDF offline save ho gaya! 📥 Downloads → PDFs se bina net dekhein.", "success");
   } catch (e) {
+    window.skyFinishActiveDownload(dlId);
     skyToast("⚠️ PDF offline save nahi ho paya: " + (e.message || "Network error"), "error");
   }
 }
@@ -2423,13 +2754,13 @@ window.saveActiveInlinePdfOffline = function() {
   if (SKY.player.inlinePdfUrl) savePdfBlobOfflineInApp(SKY.player.inlinePdfUrl, SKY.player.inlinePdfTitle);
 };
 
-// Called by sky-player.js when offline video blob is saved into IndexedDB
 window.onSkyOfflineVideoSaved = function(meta) {
   const key = "rwa_sky_dl_videos";
   let arr = [];
   try { arr = JSON.parse(localStorage.getItem(key) || "[]"); } catch {}
   arr = [meta, ...arr.filter(x => String(x.id) !== String(meta.id))].slice(0, 40);
   localStorage.setItem(key, JSON.stringify(arr));
+  if (SKY.activeView === "downloads") renderDownloadsList();
 };
 
 // =========================================================================
@@ -2470,7 +2801,6 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
   document.getElementById("testsCategoryBar")?.classList.remove("hidden");
   document.getElementById("testsFilterChipsBar")?.classList.add("hidden");
 
-  // Instant Open from Cache!
   if (!forceRefresh) {
     if (SKY.memCache.testsLoadedMode[filterMode] && SKY.testsCache.series.length > 0) {
       drawSkyTestsSeriesList();
@@ -2510,6 +2840,7 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
   ((skyRes.ok && skyRes.data.test_series) || []).forEach(s => {
     seriesMap.set(String(s.series_id), {
       ...s,
+      banner: optimizeFastThumbUrl(s.banner || ""),
       category: s.category && !/vault|mongodb|backup/i.test(s.category) ? s.category : "Official Mock"
     });
   });
@@ -2521,14 +2852,14 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
     if (!sid) return;
     if (seriesMap.has(sid)) {
       const ex = seriesMap.get(sid);
-      if (!ex.banner && (it.logo || it.banner)) ex.banner = String(it.logo || it.banner).replace(/\\\//g, "/");
+      if (!ex.banner && (it.logo || it.banner)) ex.banner = optimizeFastThumbUrl(it.logo || it.banner);
       if (!ex.total_tests) ex.total_tests = Number(it.paidtest || it.total_tests || it.test_count || 0);
     } else {
       seriesMap.set(sid, {
         series_id: sid,
         title: it.title || it.name || `Test Series #${sid}`,
         category: it.category || (isFree ? "Free Weekly Test" : "Official Mock"),
-        banner: String(it.logo || it.banner || "").replace(/\\\//g, "/"),
+        banner: optimizeFastThumbUrl(it.logo || it.banner || ""),
         total_tests: Number(it.paidtest || it.total_tests || it.test_count || 0) + Number(it.freetest || 0),
         price_inr: isFree ? 0 : Number(it.offer_price || it.price || 0),
         access_mode: "free", demo_count: 5, is_enrolled: true,
@@ -2545,7 +2876,7 @@ async function loadTestsList(filterMode = "all", forceRefresh = false) {
       series_id: sid,
       title: vs.title || vs.name || `Series #${sid}`,
       category: "Official Mock",
-      banner: String(vs.logo || vs.banner || "").replace(/\\\//g, "/"),
+      banner: optimizeFastThumbUrl(vs.logo || vs.banner || ""),
       total_tests: Number(vs.saved_tests_count || vs.paidtest || vs.total_tests || 20),
       price_inr: Number(vs.offer_price || vs.price || 0),
       access_mode: "free", demo_count: 5, is_enrolled: true,
@@ -2581,7 +2912,7 @@ function drawSkyTestsSeriesList() {
           : `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-black">🔒 ₹${s.price_inr}</span>`);
       return `
         <div class="sky-card overflow-hidden">
-          ${s.banner ? `<img src="${esc(s.banner)}" class="w-full h-36 object-cover" onerror="this.style.display='none'">` : ""}
+          ${s.banner ? `<img src="${esc(optimizeFastThumbUrl(s.banner))}" loading="lazy" decoding="async" class="w-full h-36 object-cover" onerror="this.style.display='none'">` : ""}
           <div class="p-3.5 space-y-2">
             <div class="flex justify-between items-center gap-1.5 flex-wrap">
               <div class="flex gap-1.5 flex-wrap">
@@ -2641,7 +2972,7 @@ function renderTestFoldersList(folders) {
   document.getElementById("testsListBody").innerHTML = folders.map((f, fidx) => `
     <div onclick="openTestFolderByIdx(${fidx}, false)" class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer">
       <div class="flex items-center gap-3 min-w-0">
-        ${f.subject_logo ? `<img src="${esc(f.subject_logo)}" class="w-11 h-11 rounded-xl object-cover shrink-0" onerror="this.style.display='none'">` : `<div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 font-black flex items-center justify-center shrink-0">📂</div>`}
+        ${f.subject_logo ? `<img src="${esc(optimizeFastThumbUrl(f.subject_logo))}" loading="lazy" class="w-11 h-11 rounded-xl object-cover shrink-0" onerror="this.style.display='none'">` : `<div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 font-black flex items-center justify-center shrink-0">📂</div>`}
         <div class="min-w-0">
           <div class="font-black text-sm truncate">${esc(f.subject_name)}</div>
           <div class="text-[11px] text-blue-600 font-bold">Open Folder Tests →</div>
@@ -2697,7 +3028,7 @@ window.openTestSeriesByIdx = async function(idx, forceRefresh = false) {
       folders.push({
         subject_id: fSid,
         subject_name: f.subject_name || f.name || `Folder #${fSid}`,
-        subject_logo: String(f.subject_logo || "").replace(/\\\//g, "/")
+        subject_logo: optimizeFastThumbUrl(f.subject_logo || "")
       });
     }
   });
@@ -2848,10 +3179,11 @@ window.refreshSkyActiveTestsGrid = function() {
   if (SKY.activeView === "tests" && SKY.testNav.level === "titles") renderSkyTestTitlesGrid();
 };
 
-// Point #9: Fresh Test PDF link fetch on click
 window.openTestPdfByIdx = async function(idx) {
   const t = SKY.testNav.titles[idx];
   if (!t) return;
+  const title = `${t.title} (PDF)`;
+  openFullscreenPdfLoading(title);
   let pdfUrl = t.resolvedPdf;
   try {
     const primary = await getPrimaryLiveToken();
@@ -2866,7 +3198,8 @@ window.openTestPdfByIdx = async function(idx) {
       }
     }
   } catch {}
-  if (pdfUrl) openFullscreenPdf(pdfUrl, `${t.title} (PDF)`);
+  if (pdfUrl) openFullscreenPdf(pdfUrl, title, false);
+  else { closeFullscreenPdf(); skyToast("⚠️ Test PDF uplabdh nahi hai.", "warning"); }
 };
 
 window.launchUnifiedTestByIdx = function(idx) {
@@ -3224,7 +3557,7 @@ async function loadNotificationsFeed() {
             <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed whitespace-pre-line m-0">${esc(n.message)}</p>
           </div>
         </div>
-        ${n.image_url ? `<img src="${esc(n.image_url)}" class="w-full rounded-xl object-cover max-h-52" onerror="this.style.display='none'">` : ""}
+        ${n.image_url ? `<img src="${esc(optimizeFastThumbUrl(n.image_url))}" loading="lazy" class="w-full rounded-xl object-cover max-h-52" onerror="this.style.display='none'">` : ""}
         <div class="flex items-center justify-between pt-1">
           <span class="text-[11px] font-bold text-blue-700">🕒 ${esc(n.created_at)}</span>
           ${hasLink ? `<span class="px-3 py-1 rounded-full bg-blue-600 text-white text-[10px] font-black">${esc(n.action_label || "Open Now →")}</span>` : ""}
@@ -3237,15 +3570,17 @@ window.switchDownloadsTab = function(tab) {
   SKY.downloadsTab = tab;
   document.getElementById("dlTabVideos").className = tab === "videos" ? "px-4 py-2 rounded-xl bg-blue-700 text-white font-extrabold text-xs border-0 cursor-pointer" : "px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-extrabold text-xs cursor-pointer";
   document.getElementById("dlTabPdfs").className = tab === "pdfs" ? "px-4 py-2 rounded-xl bg-blue-700 text-white font-extrabold text-xs border-0 cursor-pointer" : "px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-extrabold text-xs cursor-pointer";
+  renderActiveDownloadsBar();
   renderDownloadsList();
 };
 
 function renderDownloadsList() {
+  renderActiveDownloadsBar();
   const body = document.getElementById("downloadsListBody");
   const isVid = SKY.downloadsTab === "videos";
   const arr = JSON.parse(localStorage.getItem(`rwa_sky_dl_${SKY.downloadsTab}`) || "[]");
   if (!arr.length) {
-    body.innerHTML = `<div class="flex-1 flex flex-col items-center justify-center py-20 text-center text-slate-500"><div class="text-5xl mb-3 opacity-50">${isVid ? "🎬" : "📄"}</div><div class="font-black text-base text-slate-800 dark:text-slate-200">No Offline ${isVid ? "Videos" : "PDFs"} Yet</div><div class="text-xs mt-1 max-w-xs">${isVid ? "Video player ke ⬇ icon se video offline save karein." : "PDF open karke ⬇ Offline dabayein — bina internet padh sakenge."}</div></div>`;
+    body.innerHTML = `<div class="flex-1 flex flex-col items-center justify-center py-16 text-center text-slate-500"><div class="text-5xl mb-3 opacity-50">${isVid ? "🎬" : "📄"}</div><div class="font-black text-base text-slate-800 dark:text-slate-200">No Offline ${isVid ? "Videos" : "PDFs"} Yet</div><div class="text-xs mt-1 max-w-xs">${isVid ? "Video player ke ⬇ icon se video offline save karein." : "PDF open karke ⬇ Offline dabayein — bina internet padh sakenge."}</div></div>`;
     return;
   }
   body.innerHTML = arr.map((it, idx) => `
@@ -3644,7 +3979,7 @@ async function renderUtilHubList(box, hubType) {
 window.openHubItemByIdx = function(idx) {
   const it = (window._lastHubRows || [])[idx];
   if (!it || !it.url) return;
-  if (it.url.includes(".pdf") || it.url.includes("drive.google.com")) openFullscreenPdf(it.url, it.title);
+  if (it.url.includes(".pdf") || it.url.includes("drive.google.com")) openFullscreenPdf(it.url, it.title, false);
   else openExternalSmart(it.url);
 };
 
