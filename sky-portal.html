@@ -77,18 +77,19 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       box-shadow: 0 3px 12px rgba(11, 110, 243, 0.25);
     }
     .rwa-icon-btn {
       background: transparent; border: 0; color: #fff;
-      width: 36px; height: 36px; border-radius: 50%;
+      width: 34px; height: 34px; border-radius: 50%;
       display: inline-flex; align-items: center; justify-content: center;
-      cursor: pointer; position: relative; font-size: 18px;
+      cursor: pointer; position: relative; font-size: 17px;
     }
     .rwa-icon-btn:active { background: rgba(255,255,255,0.18); }
+    .rwa-icon-btn.spinning { animation: spinLoader 0.8s linear infinite; }
     .rwa-badge-dot {
-      position: absolute; top: 2px; right: 2px;
+      position: absolute; top: 1px; right: 1px;
       min-width: 16px; height: 16px; padding: 0 4px;
       border-radius: 99px; background: #ef4444; color: #fff;
       font-size: 9px; font-weight: 800; display: none;
@@ -103,6 +104,20 @@
     .sky-view.active { display: flex; animation: fadeUp 0.2s ease; }
     #viewProgress.sky-view { padding-bottom: 0 !important; }
     @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* POLISHED CONNECTION LOADER CARD */
+    .sky-loader-card {
+      background: var(--rwa-card); border: 1px solid var(--rwa-border);
+      border-radius: 18px; padding: 30px 18px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 10px;
+    }
+    .sky-loader-ring {
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 3.5px solid rgba(11, 110, 243, 0.18);
+      border-top-color: #0b6ef3;
+      animation: spinLoader 0.75s linear infinite;
+    }
 
     /* 2-STEP LOGIN SCREENS */
     .login-screen {
@@ -134,15 +149,22 @@
     }
     .rwa-btn-blue:active { transform: scale(0.98); }
 
-    /* HOME BANNER & 3-COL GRID */
+    /* HOME BANNER SLIDESHOW CAROUSEL */
     .banner-carousel {
       position: relative; border-radius: 16px; overflow: hidden;
       background: #0f172a; aspect-ratio: 16 / 9;
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14); cursor: pointer;
     }
+    .banner-slide-nav {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      width: 28px; height: 28px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.45); color: #fff; border: 0;
+      font-size: 13px; font-weight: 900; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; z-index: 12;
+    }
     .banner-dots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
-    .banner-dot { width: 7px; height: 7px; border-radius: 99px; background: #cbd5e1; transition: 0.25s; }
-    .banner-dot.active { width: 18px; background: var(--rwa-blue); }
+    .banner-dot { width: 7px; height: 7px; border-radius: 99px; background: #cbd5e1; transition: 0.25s; cursor: pointer; }
+    .banner-dot.active { width: 20px; background: var(--rwa-blue); }
 
     .rwa-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .rwa-tile {
@@ -238,7 +260,7 @@
     }
 
     /* =========================================================
-       BORDERLESS PRO OTT VIDEO PLAYER (EXACT player_2.js — NO SPLIT, NO BORDER!)
+       CLEAN BORDERLESS PRO OTT VIDEO PLAYER (NO AUDIO/LOCK/LOOP/INNER-PDF)
        ========================================================= */
     .player-overlay {
       position: fixed; inset: 0; z-index: 90;
@@ -248,15 +270,8 @@
     .player-overlay.show { display: flex; }
 
     #hlsScreen {
-      background: #000;
-      border: 0 !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      overflow: hidden;
-      touch-action: pan-y;
+      background: #000; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+      position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; touch-action: pan-y;
     }
     #hlsScreen video {
       display: block; width: 100%; height: 100%;
@@ -293,13 +308,9 @@
     .seek-ripple.left { left: 10%; }
     .seek-ripple.right { right: 10%; }
 
-    .audio-only-cover, .autoplay-overlay {
+    .autoplay-overlay {
       position: absolute; inset: 0; background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(2,132,199,0.9));
       z-index: 22; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px;
-    }
-    .screen-lock-overlay {
-      position: absolute; inset: 0; z-index: 35;
-      display: flex; align-items: flex-start; justify-content: flex-end; padding: 12px; background: transparent;
     }
     .player-watermark {
       position: absolute; z-index: 14; pointer-events: none;
@@ -310,8 +321,8 @@
     @keyframes wmFloat { 0% { top: 14%; left: 10%; } 50% { top: 68%; left: 58%; } 100% { top: 22%; left: 62%; } }
 
     #playerControlsBar.controls {
-      position: absolute; bottom: 0; left: 0; right: 0; padding: 7px 9px;
-      background: linear-gradient(to top, rgba(0,0,0,0.68), rgba(0,0,0,0.08));
+      position: absolute; bottom: 0; left: 0; right: 0; padding: 7px 10px;
+      background: linear-gradient(to top, rgba(0,0,0,0.68), rgba(0,0,0,0.06));
       z-index: 15 !important; transition: opacity 0.25s ease, visibility 0.25s ease !important;
       opacity: 1; visibility: visible;
     }
@@ -324,17 +335,14 @@
       font-size: 10px; font-weight: 800; color: #fff; background: rgba(0,0,0,0.38);
       padding: 2px 6px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums;
     }
-    .buttons-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .buttons-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
     .ctrl-icon-btn {
       background: rgba(0, 0, 0, 0.24); color: #fff; border: 0; border-radius: 50%;
-      width: 29px; height: 29px; display: flex; align-items: center; justify-content: center;
-      font-size: 12.5px; cursor: pointer; transition: transform 0.14s ease;
+      width: 31px; height: 31px; display: flex; align-items: center; justify-content: center;
+      font-size: 13px; cursor: pointer; transition: transform 0.14s ease;
     }
     .ctrl-icon-btn:active { transform: scale(0.92); }
-    .ctrl-icon-btn.active-loop { background: #4f46e5 !important; }
     .play-main-icon { background: rgba(2, 132, 199, 0.72); }
-    .pdf-icon-1 { background: rgba(234, 88, 12, 0.68); border-radius: 8px !important; width: auto !important; padding: 0 6px; font-size: 10px; font-weight: 900; }
-    .pdf-icon-2 { background: rgba(219, 39, 119, 0.68); border-radius: 8px !important; width: auto !important; padding: 0 6px; font-size: 10px; font-weight: 900; }
     .sett-icon { background: rgba(79, 70, 229, 0.65); }
     .dl-icon { background: rgba(5, 150, 105, 0.65); }
 
@@ -376,7 +384,7 @@
     .price-row.final { font-size: 17px; color: var(--rwa-text); border-top: 1px solid var(--rwa-border); padding-top: 8px; margin-top: 6px; margin-bottom: 0; font-weight: 900; }
 
     /* =========================================================
-       EXACT TCS CBT FULL-SCREEN ENGINE (tcs-engine_2.js + style_2.css)
+       ULTRA-PRO TCS CBT FULL-SCREEN ENGINE
        ========================================================= */
     .cbt-overlay {
       position: fixed; inset: 0; z-index: 96;
@@ -664,11 +672,12 @@
        ========================================================= -->
   <div class="app-shell">
 
+    <!-- BLUE TOP APP BAR + GLOBAL REFRESH BUTTON -->
     <header id="skyTopBar" class="rwa-topbar">
-      <div class="flex items-center gap-2 min-w-0">
+      <div class="flex items-center gap-1.5 min-w-0">
         <button id="topMenuOrBackBtn" onclick="handleTopLeftAction()" class="rwa-icon-btn text-xl">☰</button>
         <div id="topCategoryWrap" class="min-w-0">
-          <select id="examCategorySelect" onchange="onExamCategoryChange(this.value)" class="bg-transparent text-white font-black text-sm outline-none border-0 cursor-pointer max-w-[185px] truncate">
+          <select id="examCategorySelect" onchange="onExamCategoryChange(this.value)" class="bg-transparent text-white font-black text-sm outline-none border-0 cursor-pointer max-w-[165px] truncate">
             <option value="ALL" class="text-slate-900">RWA SSC EXAMS</option>
           </select>
         </div>
@@ -676,8 +685,9 @@
       </div>
 
       <div class="flex items-center gap-0.5 shrink-0">
+        <button id="globalRefreshBtn" onclick="triggerGlobalFreshSync()" class="rwa-icon-btn" title="Refresh Latest Data">🔄</button>
         <button onclick="openSearchModal()" class="rwa-icon-btn" title="Global Search">🔍</button>
-        <button onclick="switchSkyView('downloads')" class="rwa-icon-btn" title="Downloads">📥</button>
+        <button onclick="switchSkyView('downloads')" class="rwa-icon-btn" title="Offline Downloads">📥</button>
         <button onclick="switchSkyView('notifications')" class="rwa-icon-btn" title="Notifications">
           🔔<span id="topNotifDot" class="rwa-badge-dot">0</span>
         </button>
@@ -708,12 +718,13 @@
         </div>
       </div>
 
+      <!-- AUTO-SLIDESHOW BANNER CAROUSEL (COURSES + TEST SERIES + ADMIN BANNERS) -->
       <div>
         <div id="homeBannerCarousel" class="banner-carousel" onclick="onActiveBannerClick()">
           <div class="w-full h-full flex flex-col items-center justify-center text-white p-4 text-center bg-gradient-to-br from-blue-700 to-indigo-900">
-            <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-black">LIVE</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-black">CLOUD</span>
             <div class="text-xl font-black mt-2">RWA Sky Portal</div>
-            <div class="text-xs opacity-80 mt-1">Courses, Mock Tests & Backup Vault</div>
+            <div class="text-xs opacity-80 mt-1">Server se connect ho raha hai...</div>
           </div>
         </div>
         <div id="homeBannerDots" class="banner-dots"></div>
@@ -791,13 +802,10 @@
     <section id="viewCourses" class="sky-view p-3.5 space-y-3">
       <div id="coursesSubHeader" class="flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <div id="coursesCrumb" class="text-[10px] font-black uppercase text-blue-600">Rojgar Live + Course Vault</div>
+          <div id="coursesCrumb" class="text-[10px] font-black uppercase text-blue-600">Cloud</div>
           <h2 id="coursesHeading" class="text-lg font-black truncate">Paid Classes</h2>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="loadCoursesList(true)" class="px-2.5 py-1.5 rounded-xl bg-blue-100 text-blue-800 text-xs font-extrabold border-0 cursor-pointer" title="Refresh">🔄</button>
-          <button id="coursesBackBtn" onclick="coursesGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
-        </div>
+        <button id="coursesBackBtn" onclick="coursesGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer shrink-0">← Back</button>
       </div>
       <div id="lectureStatusFilters" class="hidden flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
         <button onclick="filterLecturesByStatus('all', this)" class="status-pill-btn st-done">All</button>
@@ -813,16 +821,12 @@
     <section id="viewTests" class="sky-view p-3.5 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <div id="testsCrumb" class="text-[10px] font-black uppercase text-indigo-600">Live Server + Cloud Vault</div>
+          <div id="testsCrumb" class="text-[10px] font-black uppercase text-indigo-600">Cloud</div>
           <h2 id="testsHeading" class="text-lg font-black truncate">Paid Test Series</h2>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="forceRefreshTestsView()" class="px-2.5 py-1.5 rounded-xl bg-blue-100 text-blue-800 text-xs font-extrabold border-0 cursor-pointer" title="Sync">🔄</button>
-          <button id="testsBackBtn" onclick="testsGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer">← Back</button>
-        </div>
+        <button id="testsBackBtn" onclick="testsGoBack()" class="hidden px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold border-0 cursor-pointer shrink-0">← Back</button>
       </div>
 
-      <!-- Series Category Filter Bar (Exact app_2.js) -->
       <div id="testsCategoryBar" class="flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
         <button onclick="applySkySeriesCategory('all', this)" class="cat-pill active">All</button>
         <button onclick="applySkySeriesCategory('ssc', this)" class="cat-pill">SSC</button>
@@ -833,7 +837,6 @@
         <button onclick="applySkySeriesCategory('bank', this)" class="cat-pill">Banking</button>
       </div>
 
-      <!-- Test Titles Filter Bar (Exact app_2.js) -->
       <div id="testsFilterChipsBar" class="hidden flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
         <button onclick="applySkyTestTitleFilter('all', this)" class="cat-pill active">All Tests</button>
         <button onclick="applySkyTestTitleFilter('unattempted', this)" class="cat-pill">Unattempted</button>
@@ -842,7 +845,6 @@
         <button onclick="applySkyTestTitleFilter('haspdf', this)" class="cat-pill">Has PDF</button>
       </div>
 
-      <div id="testsSourceBanner" class="hidden p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-sky-900"></div>
       <div id="testsListBody" class="space-y-3"></div>
     </section>
 
@@ -941,11 +943,14 @@
       <div id="notificationsListBody" class="space-y-3"></div>
     </section>
 
-    <!-- ==================== VIEW 6: DOWNLOADS ==================== -->
+    <!-- ==================== VIEW 6: IN-APP OFFLINE DOWNLOADS ==================== -->
     <section id="viewDownloads" class="sky-view p-3.5 space-y-3">
-      <div class="flex items-center gap-2">
-        <button id="dlTabVideos" onclick="switchDownloadsTab('videos')" class="px-4 py-2 rounded-xl bg-blue-700 text-white font-extrabold text-xs border-0 cursor-pointer">Videos</button>
-        <button id="dlTabPdfs" onclick="switchDownloadsTab('pdfs')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-extrabold text-xs cursor-pointer">PDFs</button>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button id="dlTabVideos" onclick="switchDownloadsTab('videos')" class="px-4 py-2 rounded-xl bg-blue-700 text-white font-extrabold text-xs border-0 cursor-pointer">🎬 Videos</button>
+          <button id="dlTabPdfs" onclick="switchDownloadsTab('pdfs')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 font-extrabold text-xs cursor-pointer">📄 PDFs</button>
+        </div>
+        <span class="text-[10px] font-black text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">📴 Offline Ready</span>
       </div>
       <div id="downloadsListBody" class="flex-1 flex flex-col"></div>
     </section>
@@ -973,7 +978,7 @@
         <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">👤 Full Name</span><b id="profFullName">--</b></div>
         <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">📞 Phone Number</span><b id="profPhone">--</b></div>
         <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">✉️ Email</span><b id="profEmail" class="truncate max-w-[190px]">--</b></div>
-        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">🔒 Login Mode</span><b id="profLoginMode">Active Session</b></div>
+        <div class="flex justify-between text-xs"><span class="text-slate-500 font-semibold">☁️ Account Status</span><b id="profLoginMode">Cloud Active</b></div>
       </div>
 
       <div class="sky-card p-4 space-y-3">
@@ -1035,7 +1040,7 @@
         <button onclick="drawerGo('progress')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📊 My Progress Report</button>
         <button onclick="drawerGo('courses')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">💻 Paid Classes</button>
         <button onclick="drawerGo('tests')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📋 Paid Test Series</button>
-        <button onclick="drawerGo('downloads')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📥 Downloads</button>
+        <button onclick="drawerGo('downloads')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">📥 Offline Downloads</button>
         <button onclick="drawerUtil('refer')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🪙 Refer & Earn Coins</button>
         <button onclick="drawerUtil('bookmarks')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🔖 Bookmarks & Mistake Bank</button>
         <button onclick="drawerUtil('support')" class="w-full text-left px-3 py-2.5 rounded-xl bg-transparent border-0 cursor-pointer flex items-center gap-3">🆘 Help & Support</button>
@@ -1051,11 +1056,10 @@
   </div>
 
   <!-- =========================================================
-       BORDERLESS PRO OTT VIDEO PLAYER OVERLAY (EXACT player_2.js — NO SPLIT, NO BORDER!)
+       CLEAN BORDERLESS VIDEO PLAYER OVERLAY (AUDIO / LOCK / LOOP / INNER-PDF REMOVED)
        ========================================================= -->
   <div id="skyPlayerOverlay" class="player-overlay">
     <div class="w-full max-w-4xl mx-auto flex flex-col flex-1">
-      <!-- Slim Top Header (Borderless) -->
       <div id="playerHeaderBar" class="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#0f172a]">
         <div class="flex items-center gap-2 min-w-0 flex-1">
           <button onclick="closeSkyPlayer()" id="closePlayerBtn" class="bg-transparent border-0 text-white text-xl font-black cursor-pointer px-1">←</button>
@@ -1067,23 +1071,12 @@
 
       <input id="url" type="hidden" value="">
 
-      <!-- PURE BORDERLESS VIDEO STAGE (NO BORDER, NO SPLIT!) -->
       <div id="hlsScreen" class="select-none">
         <div id="playerWatermark" class="player-watermark hidden"></div>
         <div id="bufferLoader" class="buffer-overlay hidden"><div class="spinner-ring"></div></div>
         <div id="gestureHud" class="gesture-hud hidden">⚡ 2.0x Speed</div>
         <div id="rippleLeft" class="seek-ripple left hidden">⏪ -10s</div>
         <div id="rippleRight" class="seek-ripple right hidden">⏩ +10s</div>
-
-        <div id="audioOnlyBanner" class="audio-only-cover hidden">
-          <div class="text-5xl animate-bounce">🎧</div>
-          <div class="font-black text-sm text-white mt-2">Audio-Only Study Mode</div>
-          <button onclick="toggleAudioOnlyMode()" class="mt-3 px-4 py-1.5 rounded-full bg-sky-500 text-white text-xs font-extrabold border-0 cursor-pointer">🎬 Show Video</button>
-        </div>
-
-        <div id="screenUnlockOverlay" class="screen-lock-overlay hidden">
-          <button onclick="togglePlayerScreenLock(false)" class="px-4 py-2 rounded-full bg-black/75 text-white font-extrabold text-xs border border-white/40 cursor-pointer">🔓 Unlock Screen</button>
-        </div>
 
         <div id="autoPlayOverlay" class="autoplay-overlay hidden">
           <div class="text-xs uppercase font-black text-sky-300">Up Next in <span id="autoPlayCountdown">5</span>s</div>
@@ -1096,15 +1089,14 @@
 
         <video id="video" playsinline preload="metadata" crossorigin="anonymous"></video>
 
-        <!-- Pro OTT Settings Menu (Quality, Speed, Sleep Timer, Auto-Play) -->
         <div id="settingsMenu" class="ott-settings-popup">
           <div class="sett-header">
-            <span>⚙️ Pro Player Settings</span>
+            <span>⚙️ Player Settings</span>
             <button onclick="toggleSettingsMenu()" class="sett-close">✕</button>
           </div>
           <div class="sett-section">
             <div class="sett-title">🎬 Video Quality</div>
-            <div id="qualityList" class="sett-options"><div class="q-option active">1080p HD</div></div>
+            <div id="qualityList" class="sett-options"><div class="q-option active">720p HD</div></div>
           </div>
           <div class="sett-section mt-2">
             <div class="sett-title">⚡ Speed</div>
@@ -1134,32 +1126,26 @@
           </div>
         </div>
 
-        <!-- 100% Transparent Auto-Hide Controls Bar (Exact player_2.js) -->
+        <!-- Clean Transparent Controls (Only Playback, Mute, Screenshot, PiP, Offline Save, Settings, Fullscreen) -->
         <div id="playerControlsBar" class="controls">
           <div class="seek-row relative">
             <div class="relative flex-1 flex items-center">
               <input id="seek" class="seek w-full" type="range" min="0" max="1000" value="0">
-              <div id="seekNotesMarkers" class="absolute inset-0 pointer-events-none"></div>
             </div>
             <span id="time" class="time-inline">00:00 / 00:00</span>
           </div>
 
           <div class="buttons-row">
-            <div class="flex items-center gap-1.5 flex-wrap">
+            <div class="flex items-center gap-1.5">
               <button id="back" class="ctrl-icon-btn" title="10s Back">⏪</button>
               <button id="toggle" class="ctrl-icon-btn play-main-icon" title="Play/Pause">⏸</button>
               <button id="next" class="ctrl-icon-btn" title="10s Forward">⏩</button>
               <button id="mute" class="ctrl-icon-btn" title="Mute/Unmute">🔊</button>
-              <button id="abLoopBtn" onclick="cycleAbLoop()" class="ctrl-icon-btn" title="A-B Loop">🔁</button>
-              <button id="screenshotBtn" onclick="captureBoardScreenshot()" class="ctrl-icon-btn" title="Screenshot">📸</button>
             </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <button id="audioOnlyBtn" onclick="toggleAudioOnlyMode()" class="ctrl-icon-btn" title="Audio Only">🎧</button>
-              <button id="screenLockBtn" onclick="togglePlayerScreenLock(true)" class="ctrl-icon-btn" title="Lock">🔒</button>
-              <button id="playerPdf1" onclick="openInlinePlayerPdf(1)" class="ctrl-icon-btn pdf-icon-1 hidden" title="PDF 1">📄1</button>
-              <button id="playerPdf2" onclick="openInlinePlayerPdf(2)" class="ctrl-icon-btn pdf-icon-2 hidden" title="PDF 2">📄2</button>
+            <div class="flex items-center gap-1.5">
+              <button id="screenshotBtn" onclick="captureBoardScreenshot()" class="ctrl-icon-btn" title="Screenshot">📸</button>
               <button id="pip" class="ctrl-icon-btn" title="PiP">🖼️</button>
-              <button id="download" class="ctrl-icon-btn dl-icon" title="Download MP4">⬇</button>
+              <button id="download" class="ctrl-icon-btn dl-icon" title="Save Offline In-App">⬇</button>
               <button onclick="toggleSettingsMenu()" class="ctrl-icon-btn sett-icon" title="Settings">⚙️</button>
               <button id="fs" class="ctrl-icon-btn" title="Fullscreen">⛶</button>
             </div>
@@ -1171,14 +1157,12 @@
         <iframe id="ytFrame" class="w-full h-full border-0" src="" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
       </div>
 
-      <!-- Download Progress & Loop Badge -->
-      <div id="abLoopBadge" class="hidden mx-3 mt-2 px-3 py-1 rounded-full bg-indigo-600 text-white text-[11px] font-black w-fit">🔁 Loop: --</div>
       <div id="downloadBox" class="progressBox">
-        <div id="downloadText" class="text-xs font-extrabold mb-1 text-sky-300">Preparing download…</div>
+        <div id="downloadText" class="text-xs font-extrabold mb-1 text-sky-300">Saving offline in app…</div>
         <div class="bar"><i id="bar"></i></div>
       </div>
 
-      <!-- Scrollable Action Bar Below Video (3-State Status + PDFs + Report Error) -->
+      <!-- Outside Action Bar Below Video (Status + View PDF + PDF 2 + Report Error) -->
       <div class="bg-[#121212] px-3 py-2.5 flex items-center gap-2 overflow-x-auto whitespace-nowrap hide-scrollbar border-b border-slate-800">
         <button id="playerStatusCycleBtn" onclick="cycleActiveLectureStatus()" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white font-extrabold text-xs border border-slate-600 cursor-pointer shrink-0">⭕ Not Complete</button>
         <button id="playerBtnPdf1" onclick="openInlinePlayerPdf(1)" class="hidden px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs border-0 cursor-pointer shrink-0">📄 View PDF</button>
@@ -1186,19 +1170,18 @@
         <button onclick="reportActiveLectureError()" class="px-3.5 py-2 rounded-xl bg-rose-900/80 text-rose-200 font-extrabold text-xs border border-rose-700 cursor-pointer shrink-0">🚩 Report Error</button>
       </div>
 
-      <!-- Inline Borderless PDF Viewer (No Split, Clean Below Video) -->
+      <!-- Inline AppX PDF Viewer Below Video (Offline In-App Save Only — No External Link) -->
       <div id="inlinePlayerPdfBox" class="hidden relative w-full bg-slate-900">
         <div class="px-3 py-2 bg-slate-900 flex items-center justify-between gap-2 text-xs">
           <button onclick="closeInlinePlayerPdf()" class="px-3 py-1 rounded-lg bg-rose-600 text-white font-black border-0 cursor-pointer">✖ Close PDF</button>
           <div class="flex gap-1.5">
             <button onclick="toggleInlinePdfNight()" class="px-2.5 py-1 rounded-lg bg-slate-700 text-white font-bold border-0 cursor-pointer">🌙 Night</button>
-            <a id="inlineRawPdfLink" href="#" target="_blank" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold no-underline">⬇ Save</a>
+            <button onclick="saveActiveInlinePdfOffline()" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold border-0 cursor-pointer">⬇ Save Offline</button>
           </div>
         </div>
         <iframe id="inlinePlayerPdfFrame" class="w-full h-[65vh] border-0 bg-slate-950" src=""></iframe>
       </div>
 
-      <!-- Up Next Classes -->
       <div class="p-3.5 space-y-2.5 flex-1 bg-slate-950">
         <div class="text-xs font-black text-sky-400 uppercase">⏭️ Up Next in Topic</div>
         <div id="playerUpNextList" class="space-y-2"></div>
@@ -1206,20 +1189,18 @@
     </div>
   </div>
 
-  <!-- FULLSCREEN BORDERLESS PDF OVERLAY -->
+  <!-- FULLSCREEN BORDERLESS APPX PDF OVERLAY (IN-APP OFFLINE SAVE ONLY) -->
   <div id="skyPdfOverlay" class="fixed inset-0 z-[94] bg-black hidden flex-col">
     <div class="p-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
       <button onclick="closeFullscreenPdf()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-xs border-0 cursor-pointer">✖ Close</button>
       <div id="fullPdfTitle" class="text-xs font-extrabold truncate flex-1 text-center">PDF Viewer</div>
       <button onclick="document.getElementById('fullPdfFrame').classList.toggle('pdf-night-invert')" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">🌙</button>
-      <a id="fullPdfRawLink" href="#" target="_blank" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-black text-xs no-underline">⬇ Save</a>
+      <button id="fullPdfOfflineSaveBtn" onclick="saveActiveFullscreenPdfOffline()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">⬇ Offline</button>
     </div>
     <iframe id="fullPdfFrame" class="w-full flex-1 border-0 bg-slate-950" src=""></iframe>
   </div>
 
-  <!-- =========================================================
-       PURCHASE / UNLOCK MODAL (+ REFER COINS + DUAL UPI/QR/UTR)
-       ========================================================= -->
+  <!-- PURCHASE / UNLOCK MODAL -->
   <div id="unlockModal" class="modal-bg">
     <div class="sky-card max-w-md w-full overflow-hidden max-h-[92vh] flex flex-col">
       <div class="p-4 bg-gradient-to-r from-rose-500 to-orange-500 text-white flex items-center justify-between">
@@ -1298,13 +1279,10 @@
     </div>
   </div>
 
-  <!-- =========================================================
-       EXACT ULTRA-PRO TCS CBT MOCK TEST ENGINE OVERLAY (tcs-engine_2.js)
-       ========================================================= -->
+  <!-- ULTRA-PRO TCS CBT MOCK TEST ENGINE OVERLAY -->
   <div id="skyCbtOverlay" class="cbt-overlay">
     <div id="tcs-app-wrapper" class="tcs-fullscreen-shell">
 
-      <!-- STEP 1: START & OPTIONAL SUBJECT SELECTION + STRICT MODE -->
       <div id="start-screen" class="tcs-step-page">
         <div class="start-card">
           <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-3">
@@ -1327,7 +1305,6 @@
         </div>
       </div>
 
-      <!-- STEP 2: LIVE CBT TEST SCREEN -->
       <div id="live-test-screen" class="tcs-step-page tcs-hidden">
         <div class="tcs-header">
           <div class="flex items-center gap-2 min-w-0">
@@ -1399,7 +1376,6 @@
         </div>
       </div>
 
-      <!-- STEP 3: SUBMIT CONFIRMATION -->
       <div id="submit-screen" class="tcs-step-page tcs-hidden">
         <div class="tcs-page-inner">
           <div class="submit-header">Submit Test Summary</div>
@@ -1414,7 +1390,6 @@
         </div>
       </div>
 
-      <!-- STEP 4: DEEP ANALYSIS, 4-COLOUR HEATMAP, CUT-OFF & LEADERBOARD -->
       <div id="analysis-screen" class="tcs-step-page tcs-hidden">
         <div class="analysis-header">
           <button onclick="exitCbtTest()" class="px-3 py-1.5 rounded-lg bg-white/15 text-white font-bold text-xs border-0 cursor-pointer">← Exit</button>
@@ -1479,9 +1454,9 @@
           <div class="a-card" id="tcsLeaderboardCard">
             <div class="flex justify-between items-center mb-3">
               <h2 class="text-base font-black text-slate-900">🏆 All-India Top-10 Leaderboard</h2>
-              <span id="lbParticipantsBadge" class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black">Live</span>
+              <span id="lbParticipantsBadge" class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black">Cloud</span>
             </div>
-            <div id="tcsLeaderboardBody" class="space-y-1.5 text-xs">Loading live ranks...</div>
+            <div id="tcsLeaderboardBody" class="space-y-1.5 text-xs">Loading ranks...</div>
           </div>
 
           <div class="a-card" id="tcsTimeTrapCard">
@@ -1534,7 +1509,6 @@
         </div>
       </div>
 
-      <!-- STEP 5: SOLUTIONS LIST -->
       <div id="solutions-screen" class="tcs-step-page tcs-hidden">
         <div class="sol-header">
           <span class="cursor-pointer px-2 py-1" onclick="closeSolutions()">← Back</span>
@@ -1550,7 +1524,6 @@
         <div class="tcs-page-inner"><div class="sol-container" id="sol-list-container"></div></div>
       </div>
 
-      <!-- STEP 6: INDIVIDUAL QUESTION FULL SOLUTION -->
       <div id="full-sol-screen" class="tcs-step-page tcs-hidden">
         <div class="fs-header">
           <span class="cursor-pointer px-2 py-1" onclick="closeFullSol()">← List</span>
@@ -1633,7 +1606,7 @@
     </div>
   </div>
 
-  <!-- DYNAMIC CACHE-BUSTING SCRIPT LOADER (ZERO STALE BROWSER CACHE) -->
+  <!-- DYNAMIC CACHE-BUSTING SCRIPT LOADER -->
   <script>
     (function loadSkyEngineScripts() {
       const bust = "v=" + Date.now();
