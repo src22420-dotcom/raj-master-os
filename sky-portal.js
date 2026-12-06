@@ -829,16 +829,27 @@ async function bootstrapSkyApp() {
 
     applyBrandingAndToggles(b);
 
-    const ver = b.version || {};
+        const ver = b.version || {};
+    const isAndroidApp = Boolean(window.AndroidBridge);
     document.getElementById("profVersionText").textContent = `version ${ver.latest_version_name || "9.1.0"} (${APP_VERSION_CODE})`;
-    if (ver.force_update || ver.soft_update) {
+
+    // Android APK ke andar native AppUpdateManager real installed version check karke Chrome mein download karwayega
+    const shouldShowWebUpdate =
+      !isAndroidApp &&
+      Boolean(ver.update_url && String(ver.update_url).startsWith("http")) &&
+      Number(ver.latest_version_code || 0) > APP_VERSION_CODE &&
+      Boolean(ver.force_update || ver.soft_update);
+
+    if (shouldShowWebUpdate) {
       document.getElementById("updateVerBadge").textContent = `v${ver.latest_version_name}`;
       document.getElementById("updateNotesText").textContent = ver.release_notes || "New features and bug fixes!";
       const dl = document.getElementById("updateDownloadLink");
-      if (ver.update_url) { dl.href = ver.update_url; dl.classList.remove("hidden"); }
-      else dl.classList.add("hidden");
+      dl.href = ver.update_url;
+      dl.classList.remove("hidden");
       document.getElementById("updateLaterBtn").classList.toggle("hidden", Boolean(ver.force_update));
       document.getElementById("updateModal").classList.add("show");
+    } else {
+      document.getElementById("updateModal")?.classList.remove("show");
     }
 
     const dot = document.getElementById("topNotifDot");
