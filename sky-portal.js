@@ -5,7 +5,7 @@
 
 const DEFAULT_API_BASE = "https://rwa.godarark224.workers.dev/edge";
 const RWA_LIVE_API = "https://rozgarapinew.teachx.in";
-const COURSE_VAULT_API_BASE = "https://rwacourse.onrender.com";
+const COURSE_VAULT_API_BASE = "https://rwa-vault-api.uploder122.workers.dev";
 const TEST_VAULT_API_BASE = "https://pdfsownlaoder.onrender.com";
 
 const PROXY_ALL_RAW = "https://proplayer.allswbatch22.workers.dev/proxy?url=";
