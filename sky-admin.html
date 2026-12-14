@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <title>RWA Sky — Master Admin Command Center</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%232563eb%22/><text x=%2250%%22 y=%2268%%22 text-anchor=%22middle%22 fill=%22white%22 font-size=%2260%22 font-weight=%22900%22 font-family=%22Arial%22>R</text></svg>">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
   <style>
@@ -601,7 +602,7 @@
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
-            <input id="userSearchQ" type="text" placeholder="🔍 Search by Name, User ID or Phone..." onkeydown="if(event.key==='Enter') loadUsersList()" class="inp flex-1 min-w-[200px]">
+            <input id="userSearchQ" type="text" placeholder="🔍 Search by Name, User ID or Phone..." onkeydown="if(event.key==='Enter') loadUsersList(true)" class="inp flex-1 min-w-[200px]">
             <select id="userStatusFilter" onchange="renderUsersCardsGrid()" class="inp w-auto text-xs">
               <option value="all">All Users</option>
               <option value="server">🌐 With Server Batches</option>
@@ -610,7 +611,7 @@
               <option value="token">🔑 With Active Token</option>
               <option value="banned">🔴 Banned Only</option>
             </select>
-            <button onclick="loadUsersList()" class="btn">Search</button>
+            <button onclick="loadUsersList(true)" class="btn">Search</button>
           </div>
           <div id="usersListBox" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
         </div>
@@ -1225,6 +1226,7 @@
       testVaultUrl: "https://pdfsownlaoder.onrender.com",
       tab: "folders",
       editingCourseSubjects: [],
+      usersLastLoadedTs: 0,
       cfg: null,
       courses: [],
       series: [],
@@ -1469,6 +1471,7 @@
     }
 
     async function syncAllData() {
+      ADM.usersLastLoadedTs = 0;
       await loadCatalog(true);
       await reloadActiveTab();
       toast("🔄 Synced with live server!", "success");
@@ -2225,50 +2228,79 @@
     }
 
     // ==================== TAB 4: USERS + TOKEN + SERVER BATCHES DRAWER ====================
-    async function loadUsersList() {
+    function _decodeJwtMetaSafe(jwtStr) {
+      try {
+        const clean = String(jwtStr || "").trim().replace(/^Bearer\s+/i, "");
+        const parts = clean.split(".");
+        if (parts.length < 2) return null;
+        let b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const pad = b64.length % 4;
+        if (pad === 2) b64 += "==";
+        else if (pad === 3) b64 += "=";
+        else if (pad === 1) return null;
+        const p = JSON.parse(decodeURIComponent(atob(b64).split("").map(c => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2)).join("")));
+        const exp = p.exp ? Number(p.exp) : 0;
+        const expired = exp ? (Date.now() / 1000) > (exp - 30) : false;
+        const expStr = exp ? new Date(exp * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "HP11 Live";
+        return {
+          uid: String(p.sub || p.id || p.userid || p.user_id || ""),
+          name: p.name || p.fullName || "",
+          email: p.email || "",
+          expired,
+          expStr
+        };
+      } catch { return null; }
+    }
+
+    async function loadUsersList(force = false) {
       const q = (document.getElementById("userSearchQ")?.value || "").trim().toLowerCase();
+      if (!force && !q && ADM.users.length > 0 && (Date.now() - ADM.usersLastLoadedTs) < 30000) {
+        renderUsersCardsGrid();
+        return;
+      }
+
       const hp11Base = ((ADM.cfg && ADM.cfg.security && ADM.cfg.security.hp11_profile_url) || ADM.hp11Url || "https://rwaweb-hp11.onrender.com").replace(/\/+$/, "");
 
-      const [skyRes, hpTokRes, hpUsrRes] = await Promise.all([
+      const [skyRes, hpTokRes] = await Promise.all([
         api(`/api/v1/admin/sky/${ADM.slug}/users-overview?q=${encodeURIComponent(q)}`).then(r => r.ok ? r : api(`/api/v1/admin/sky/${ADM.slug}/users?q=${encodeURIComponent(q)}`)),
-        admSecureGet(`${hp11Base}/api/get_tokens`),
-        admSecureGet(`${hp11Base}/api/users`).catch(() => ({ ok: false, data: null }))
+        admSecureGet(`${hp11Base}/api/get_tokens`)
       ]);
 
       const hpBadge = document.getElementById("hp11StatusBadge");
       const hpTokens = (hpTokRes.ok && hpTokRes.data && Array.isArray(hpTokRes.data.tokens)) ? hpTokRes.data.tokens : [];
-      const hpUsers = (hpUsrRes.ok && hpUsrRes.data && Array.isArray(hpUsrRes.data.users)) ? hpUsrRes.data.users : [];
-      const hpAlive = hpTokRes.ok || hpUsrRes.ok;
       if (hpBadge) {
-        hpBadge.textContent = hpAlive ? `🟢 HP11 Live (${Math.max(hpTokens.length, hpUsers.length)})` : "🟡 HP11 Waking...";
+        hpBadge.textContent = hpTokRes.ok ? `🟢 HP11 Live (${hpTokens.length})` : "🟡 HP11 Waking...";
       }
 
       const uMap = new Map();
-      // 1. Add HP11 profiles/tokens FIRST (Permanent HP11 Source!)
-      [...hpUsers, ...hpTokens].forEach(h => {
+      hpTokens.forEach(h => {
         if (!h || typeof h !== "object") return;
-        const uid = String(h.user_id || h.userId || h.id || "").trim();
-        if (!uid) return;
         const tok = String(h.jwt_token || h.token || h.accessToken || "").trim();
+        const jm = tok ? _decodeJwtMetaSafe(tok) : null;
+        const uid = String(h.user_id || h.userId || h.id || (jm && jm.uid) || "").trim();
+        if (!uid) return;
         const prev = uMap.get(uid) || {};
+        const lbl = (h.label && h.label !== "Cloud Server") ? h.label : "";
+        const tokActive = Boolean(tok && (!jm || !jm.expired));
         uMap.set(uid, {
           user_id: uid,
-          name: h.name || h.label || prev.name || `Student #${uid}`,
+          name: h.name || lbl || (jm && jm.name) || prev.name || `Student #${uid}`,
           phone: h.phone || prev.phone || uid,
-          email: h.email || prev.email || "",
+          email: h.email || (jm && jm.email) || prev.email || "",
           state_district: h.state_district || prev.state_district || "",
           last_active_at: h.last_login || h.updated_at || h.added_at || prev.last_active_at || "HP11 Synced",
           is_banned: Boolean(prev.is_banned),
           unlocked: prev.unlocked || [],
           server_courses_count: Number(prev.server_courses_count || 0),
           has_token: Boolean(tok || prev.has_token),
-          token_active: Boolean(tok || prev.token_active),
+          token_active: Boolean(tokActive || prev.token_active),
           hp11_token: tok || prev.hp11_token || "",
+          hp11_exp_str: (jm && jm.expStr) || "HP11 Live",
+          hp11_expired: Boolean(jm && jm.expired),
           from_hp11: true
         });
       });
 
-      // 2. Merge Sky backend users (preserves ban status, unlocked enrollments, server batches count)
       const skyList = (skyRes.ok && skyRes.data && Array.isArray(skyRes.data.users)) ? skyRes.data.users : [];
       skyList.forEach(su => {
         const uid = String(su.user_id || "").trim();
@@ -2282,6 +2314,8 @@
           has_token: Boolean(su.has_token || prev.has_token),
           token_active: Boolean(su.token_active || prev.token_active),
           hp11_token: prev.hp11_token || "",
+          hp11_exp_str: prev.hp11_exp_str || "HP11 Live",
+          hp11_expired: Boolean(prev.hp11_expired),
           from_hp11: Boolean(prev.from_hp11)
         });
       });
@@ -2291,6 +2325,7 @@
         merged = merged.filter(u => `${u.user_id} ${u.name} ${u.phone} ${u.email || ""}`.toLowerCase().includes(q));
       }
       ADM.users = merged;
+      if (!q) ADM.usersLastLoadedTs = Date.now();
       if (document.getElementById("usersCountPill")) document.getElementById("usersCountPill").textContent = `${ADM.users.length} Users`;
       refreshFoldersHubBadges();
       renderUsersCardsGrid();
@@ -2390,7 +2425,7 @@
       ADM.activeUserDetail = d;
       const localU = ADM.users.find(x => String(x.user_id) === String(uid)) || {};
       const p = d.profile, w = d.wallet || {};
-      const ti = d.token_info || (localU.hp11_token ? { token: localU.hp11_token, expired: false, exp_str: "HP11 Live", source: "hp11" } : null);
+      const ti = d.token_info || (localU.hp11_token ? { token: localU.hp11_token, expired: Boolean(localU.hp11_expired), exp_str: localU.hp11_exp_str || "HP11 Live", source: "hp11" } : null);
       const srvList = d.server_courses || [];
       const enrs = d.enrollments || [];
 
