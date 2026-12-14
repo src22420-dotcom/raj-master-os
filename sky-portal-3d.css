@@ -1,0 +1,418 @@
+/* =========================================================================
+   RWA SKY PORTAL v10 — FULL 3D TACTILE DESIGN SYSTEM & CUSTOM BACKGROUNDS
+   ========================================================================= */
+
+:root {
+  --rwa-blue: #0b6ef3;
+  --rwa-blue-dark: #0747a6;
+  --rwa-bg: linear-gradient(160deg, #e0f2fe 0%, #eff6ff 48%, #dbeafe 100%);
+  --rwa-card: rgba(255, 255, 255, 0.94);
+  --rwa-border: #cbd5e1;
+  --rwa-text: #0f172a;
+  --rwa-sub: #475569;
+  --rwa-3d-edge: #cbd5e1;
+  --rwa-3d-shadow: 0 6px 0 #cbd5e1, 0 12px 24px rgba(15, 23, 42, 0.12);
+  --rwa-btn-shadow: 0 5px 0 #0747a6, 0 10px 20px rgba(11, 110, 243, 0.34);
+  --bg-dim-opacity: 0;
+}
+
+body.dark-mode,
+body[data-bg-theme="midnight"] {
+  --rwa-bg: linear-gradient(160deg, #060d1f 0%, #0b1630 55%, #070e22 100%);
+  --rwa-card: rgba(19, 30, 54, 0.94);
+  --rwa-border: #263859;
+  --rwa-text: #f8fafc;
+  --rwa-sub: #94a3b8;
+  --rwa-3d-edge: #0a1224;
+  --rwa-3d-shadow: 0 6px 0 #070d1c, 0 14px 28px rgba(0, 0, 0, 0.48);
+  --rwa-btn-shadow: 0 5px 0 #05337a, 0 10px 22px rgba(2, 132, 199, 0.35);
+}
+
+body[data-bg-theme="indigo"] {
+  --rwa-bg: linear-gradient(160deg, #e0e7ff 0%, #ede9fe 52%, #ddd6fe 100%);
+  --rwa-3d-edge: #c7d2fe;
+}
+body[data-bg-theme="mint"] {
+  --rwa-bg: linear-gradient(160deg, #d1fae5 0%, #ecfdf5 52%, #cffafe 100%);
+  --rwa-3d-edge: #a7f3d0;
+}
+body[data-bg-theme="sunset"] {
+  --rwa-bg: linear-gradient(160deg, #ffedd5 0%, #fef3c7 52%, #fce7f3 100%);
+  --rwa-3d-edge: #fed7aa;
+}
+body[data-bg-theme="rose"] {
+  --rwa-bg: linear-gradient(160deg, #ffe4e6 0%, #fdf2f8 52%, #fae8ff 100%);
+  --rwa-3d-edge: #fecdd3;
+}
+
+/* MANUAL BACKGROUND LAYER (Themes, Custom Gradients, & Phone Gallery Wallpaper) */
+#skyCustomBgLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--rwa-bg);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  transition: background 0.3s ease;
+}
+#skyCustomBgLayer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, var(--bg-dim-opacity, 0));
+  pointer-events: none;
+}
+
+body {
+  background: transparent !important;
+  color: var(--rwa-text);
+}
+
+.app-shell {
+  background: transparent !important;
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 0 42px rgba(15, 23, 42, 0.14);
+}
+
+/* =========================================================
+   FULL 3D TACTILE CARDS, TILES, BUTTONS & NAVIGATION
+   ========================================================= */
+.rwa-topbar {
+  background: linear-gradient(135deg, #0b6ef3 0%, #1d4ed8 55%, #3730a3 100%) !important;
+  border-bottom: 3px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 5px 0 rgba(7, 45, 130, 0.55), 0 12px 24px rgba(11, 110, 243, 0.32) !important;
+}
+
+.rwa-icon-btn {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 3px 0 rgba(7, 35, 100, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+.rwa-icon-btn:active {
+  transform: translateY(2px) scale(0.95) !important;
+  box-shadow: 0 1px 0 rgba(7, 35, 100, 0.45) !important;
+}
+
+/* Unified Live Clock Pill in Top Bar */
+.rwa-live-clock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #e0f2fe;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+.rwa-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: #34d399;
+  box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+  animation: rwaPulseDot 1.6s infinite;
+  flex-shrink: 0;
+}
+@keyframes rwaPulseDot {
+  0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+  70% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+/* 3D Elevated Cards & Tiles */
+.sky-card {
+  background: var(--rwa-card) !important;
+  backdrop-filter: blur(10px);
+  border: 1.5px solid var(--rwa-border) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 5px 0 var(--rwa-3d-edge), 0 12px 24px rgba(15, 23, 42, 0.1) !important;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.rwa-tile {
+  background: var(--rwa-card) !important;
+  backdrop-filter: blur(10px);
+  border: 1.5px solid var(--rwa-border) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 5px 0 var(--rwa-3d-edge), 0 10px 18px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.12s ease !important;
+}
+.rwa-tile:active {
+  transform: translateY(4px) scale(0.97) !important;
+  box-shadow: 0 1px 0 var(--rwa-3d-edge), 0 4px 10px rgba(15, 23, 42, 0.08) !important;
+}
+.rwa-tile-icon {
+  filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.18));
+}
+
+/* 3D Pressable Buttons */
+.rwa-btn-blue {
+  background: linear-gradient(180deg, #2584ff 0%, #0b6ef3 60%, #0958c9 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  border-radius: 15px !important;
+  box-shadow: var(--rwa-btn-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+.rwa-btn-blue:active {
+  transform: translateY(4px) scale(0.985) !important;
+  box-shadow: 0 1px 0 #0747a6, 0 4px 8px rgba(11, 110, 243, 0.25) !important;
+}
+
+.btn-3d-action {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.25), 0 8px 16px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  cursor: pointer;
+}
+.btn-3d-action:active {
+  transform: translateY(3px) scale(0.97);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.25), 0 3px 6px rgba(15, 23, 42, 0.12);
+}
+
+.cat-pill {
+  border-radius: 999px !important;
+  box-shadow: 0 3px 0 var(--rwa-3d-edge), 0 4px 8px rgba(15, 23, 42, 0.06);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.cat-pill:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--rwa-3d-edge);
+}
+.cat-pill.active {
+  background: linear-gradient(180deg, #2584ff, #0b6ef3) !important;
+  box-shadow: 0 3px 0 #0747a6, 0 6px 14px rgba(11, 110, 243, 0.32) !important;
+}
+
+/* 3D Floating Bottom Pill Navigation */
+.sky-bottom-pill {
+  background: var(--rwa-card) !important;
+  border: 1.5px solid var(--rwa-border) !important;
+  box-shadow: 0 6px 0 var(--rwa-3d-edge), 0 16px 34px rgba(15, 23, 42, 0.22) !important;
+}
+.pill-tab.active {
+  background: linear-gradient(180deg, #dbeafe, #bfdbfe) !important;
+  box-shadow: inset 0 -2px 0 #93c5fd, 0 3px 8px rgba(11, 110, 243, 0.2);
+}
+body.dark-mode .pill-tab.active,
+body[data-bg-theme="midnight"] .pill-tab.active {
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.38), rgba(29, 78, 216, 0.28)) !important;
+  box-shadow: inset 0 -2px 0 rgba(56, 189, 248, 0.45);
+}
+
+/* 3D Search Bar (Courses & Global) */
+.sky-3d-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--rwa-card);
+  border: 1.5px solid var(--rwa-border);
+  border-radius: 16px;
+  padding: 9px 13px;
+  box-shadow: 0 4px 0 var(--rwa-3d-edge), 0 8px 16px rgba(15, 23, 42, 0.08);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.sky-3d-search-wrap:focus-within {
+  border-color: #0b6ef3;
+  box-shadow: 0 4px 0 #93c5fd, 0 8px 18px rgba(11, 110, 243, 0.2);
+}
+.sky-3d-search-wrap input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--rwa-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* =========================================================
+   3D TARGET EXAM LIVE ULTA COUNTDOWN CARD
+   ========================================================= */
+.exam-countdown-3d-card {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 52%, #0284c7 100%);
+  color: #ffffff;
+  border-radius: 22px;
+  padding: 14px 15px;
+  border: 1.5px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 6px 0 #172554, 0 14px 28px rgba(30, 58, 138, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.cd-digit-tile {
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 14px;
+  padding: 7px 4px;
+  text-align: center;
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.cd-digit-num {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.cd-digit-lbl {
+  font-size: 9px;
+  font-weight: 800;
+  opacity: 0.85;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* =========================================================
+   3D FLIP FLASHCARDS (PRO STUDY VAULT)
+   ========================================================= */
+.flashcard-stage { perspective: 1000px; cursor: pointer; }
+.flashcard-inner { position: relative; width: 100%; min-height: 190px; transition: transform 0.55s; transform-style: preserve-3d; }
+.flashcard-stage.flipped .flashcard-inner { transform: rotateY(180deg); }
+.flashcard-face {
+  position: absolute; inset: 0; backface-visibility: hidden; border-radius: 22px; padding: 22px;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  box-shadow: 0 6px 0 rgba(15, 23, 42, 0.26), 0 14px 26px rgba(37, 99, 235, 0.28);
+}
+.flashcard-front { background: linear-gradient(135deg, #3730a3, #2563eb); color: #fff; }
+.flashcard-back { background: linear-gradient(135deg, #059669, #0d9488); color: #fff; transform: rotateY(180deg); }
+
+/* =========================================================
+   VIDEO PLAYER CENTER TRANSPARENT 3D CONTROLS (-10s | Play | +10s)
+   ========================================================= */
+#playerCenterOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+#playerCenterOverlay.hidden-controls {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+.center-ctrl-btn {
+  pointer-events: auto;
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  border-radius: 999px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45), 0 10px 22px rgba(0, 0, 0, 0.38);
+  transition: transform 0.12s ease, background 0.15s ease;
+  user-select: none;
+}
+.center-ctrl-btn:active {
+  transform: scale(0.9) translateY(2px);
+  background: rgba(11, 110, 243, 0.72);
+}
+.center-seek-btn {
+  width: 50px;
+  height: 50px;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.05;
+}
+.center-play-btn {
+  width: 62px;
+  height: 62px;
+  font-size: 24px;
+  background: rgba(11, 110, 243, 0.72);
+  border-color: rgba(186, 230, 253, 0.65);
+}
+
+/* =========================================================
+   PDF FULLSCREEN LANDSCAPE MODE (NATIVE + BROWSER + CSS FALLBACK)
+   ========================================================= */
+html.sky-pdf-land, body.sky-pdf-land {
+  background: #1e1e24 !important;
+  overflow: hidden !important;
+}
+#skyPdfOverlay.pdf-css-rotated {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 100vh !important;
+  height: 100vw !important;
+  transform: translate(-50%, -50%) rotate(90deg) !important;
+  z-index: 99999 !important;
+}
+#skyPdfOverlay.pdf-land-compact #fullPdfTopBar {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+
+/* =========================================================
+   3-SLIDE PURPLE OTP + RESET PASSWORD LOGIN (EXACT MINI TEST V1)
+   ========================================================= */
+.rwa-auth-card {
+  background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 42%, #f5f3ff 100%);
+  border: 3px solid #ffffff;
+  border-radius: 32px;
+  box-shadow: 0 8px 0 #c4b5fd, 0 25px 60px -12px rgba(88, 28, 135, 0.45);
+  position: relative;
+  overflow: hidden;
+  color: #0f172a;
+}
+.rwa-purple-btn {
+  background: linear-gradient(180deg, #a855f7 0%, #7c3aed 55%, #5b21b6 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 5px 0 #4c1d95, 0 12px 22px -4px rgba(109, 40, 217, 0.5);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.rwa-purple-btn:active {
+  transform: translateY(4px) scale(0.985);
+  box-shadow: 0 1px 0 #4c1d95;
+}
+.rwa-otp-digit-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 15px;
+  border: 2px solid #d8b4fe;
+  background: #ffffff;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 900;
+  color: #1e1b4b;
+  outline: none;
+  box-shadow: 0 4px 0 #e9d5ff;
+}
+.rwa-otp-digit-box:focus {
+  border-color: #6d28d9;
+  box-shadow: 0 4px 0 #a855f7, 0 0 0 4px rgba(124, 58, 237, 0.18);
+}
+
+/* Manual Background Swatch Grid */
+.bg-swatch-btn {
+  border-radius: 16px;
+  padding: 12px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.2), 0 6px 12px rgba(15, 23, 42, 0.12);
+  transition: transform 0.12s ease;
+}
+.bg-swatch-btn:active { transform: translateY(3px); }
+.bg-swatch-btn.active { border-color: #0b6ef3; box-shadow: 0 0 0 3px rgba(11, 110, 243, 0.35); }
