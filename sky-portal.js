@@ -1870,6 +1870,17 @@ async function syncWalletAndStatuses() {
   if (sRes.ok && sRes.data && sRes.data.statuses) {
     SKY.lectureStatuses = { ...sRes.data.statuses, ...SKY.lectureStatuses };
     saveLocalLectureStatuses();
+    if (Array.isArray(sRes.data.items)) {
+      const cmap = loadLocalLecCourseMap();
+      sRes.data.items.forEach(it => {
+        const ilid = String(it.lecture_id || "").trim();
+        const icid = String(it.course_id || "").trim();
+        if (ilid && icid && icid !== "general") {
+          cmap[ilid] = { course_id: icid, course_name: it.course_name || "", status: String(it.status || "not_complete") };
+        }
+      });
+      saveLocalLecCourseMap(cmap);
+    }
   }
   if (bRes.ok && Array.isArray(bRes.data.bookmarks)) {
     SKY.bookmarkedKeySet = new Set(bRes.data.bookmarks.map(b => String(b.q_id)));
@@ -2624,6 +2635,20 @@ window.openCourseByIdx = async function(idx, forceRefresh = false) {
     pdf_count: Number(s.pdf_count || 0)
   }));
 
+  let treeTotalV = 0;
+  mappedSubs.forEach(s => {
+    const chCnt = (s.chapters || []).reduce((acc, ch) => {
+      const ls = Array.isArray(ch.lessons) ? ch.lessons : [];
+      const vids = ls.filter(l => Boolean(l && (l.video_url || l.play_url))).length;
+      return acc + (vids > 0 ? vids : ls.length);
+    }, 0);
+    treeTotalV += Math.max(Number(s.video_count || 0), chCnt);
+  });
+  if (treeTotalV > 0) {
+    c.total_videos = treeTotalV;
+    try { localStorage.setItem(`rwa_sky_ctot_${cid}`, String(treeTotalV)); } catch {}
+  }
+
   SKY.courseNav.tree = dbCourse;
   const pack = { subjects: mappedSubs, tree: dbCourse };
   SKY.memCache.subjectsByCourse[cacheKey] = pack;
@@ -2975,16 +3000,36 @@ window.coursesGoBack = function() {
   }
 };
 
+function loadLocalLecCourseMap() {
+  const uid = _getUserScopeId();
+  if (!uid || uid === "guest") return {};
+  try { return JSON.parse(localStorage.getItem(`rwa_sky_lec_cmap_v1_${uid}`) || "{}") || {}; }
+  catch { return {}; }
+}
+
+function saveLocalLecCourseMap(mapObj) {
+  const uid = _getUserScopeId();
+  if (!uid || uid === "guest") return;
+  try { localStorage.setItem(`rwa_sky_lec_cmap_v1_${uid}`, JSON.stringify(mapObj || {})); } catch {}
+}
+
 async function setLecture3State(lecId, title, nextStatus, courseObj = null) {
   const lid = String(lecId || "").trim();
   if (!lid) return;
   SKY.lectureStatuses[lid] = nextStatus;
   saveLocalLectureStatuses();
+  const c = courseObj || SKY.courseNav.course || SKY.player.course || {};
+  const cid = String(c.course_id || "").trim();
+  if (cid && cid !== "general") {
+    const cmap = loadLocalLecCourseMap();
+    cmap[lid] = { course_id: cid, course_name: c.course_name || "", status: nextStatus };
+    saveLocalLecCourseMap(cmap);
+  }
   if (SKY.user && SKY.user.user_id) {
-    const c = courseObj || SKY.courseNav.course || SKY.player.course || {};
+    const cachedTot = Number(localStorage.getItem(`rwa_sky_ctot_${cid}`) || 0);
     const payload = {
-      user_id: SKY.user.user_id, lecture_id: lid, course_id: String(c.course_id || "general"),
-      course_name: c.course_name || "", total_videos: Number(c.total_videos || 0),
+      user_id: SKY.user.user_id, lecture_id: lid, course_id: cid || "general",
+      course_name: c.course_name || "", total_videos: Math.max(Number(c.total_videos || 0), cachedTot),
       title: title || "", status: nextStatus
     };
     const res = await skyApi(`/api/v1/sky/${SKY.slug}/lecture-status`, "POST", payload).catch(() => ({ ok: false }));
@@ -4453,49 +4498,161 @@ async function loadProgressReport() {
       if (pack && Array.isArray(pack.courses)) catalogCourses = pack.courses;
     } catch {}
   }
+  if (!catalogCourses.length) {
+    try {
+      const rawVault = await fetchCourseVaultCourses();
+      if (Array.isArray(rawVault) && rawVault.length) {
+        catalogCourses = rawVault.map(vc => {
+          const st = vc.stats || {};
+          return {
+            course_id: String(vc.course_id || vc.id || "").trim(),
+            server_slug: String(vc.server_slug || "rwa_main").trim(),
+            course_name: vc.title || vc.course_name || `Batch #${vc.course_id || vc.id}`,
+            total_videos: Number(st.videos || st.total_videos || st.classes || vc.total_videos || vc.video_count || 0)
+          };
+        }).filter(vc => vc.course_id);
+      }
+    } catch {}
+  }
+
   const catById = {};
   catalogCourses.forEach(cc => { catById[String(cc.course_id)] = cc; });
+  const hasRealCatalog = Object.keys(catById).length > 0;
+
+  const isDummyCourse = (cid, name) => {
+    const idL = String(cid || "").trim().toLowerCase();
+    const nmL = String(name || "").trim().toLowerCase();
+    if (!idL || ["general", "undefined", "null", "0", "dummy", "sample", "test"].includes(idL)) return true;
+    if (/\b(dummy|sample\s*course)\b/i.test(nmL)) return true;
+    if (hasRealCatalog && !catById[String(cid)]) return true;
+    return false;
+  };
+
+  const localDoneByCourse = {};
+  const localRevByCourse = {};
+  const cmap = loadLocalLecCourseMap();
+  Object.entries(cmap).forEach(([lid, info]) => {
+    const cid = String((info && info.course_id) || "").trim();
+    if (!cid || cid === "general") return;
+    const stNow = SKY.lectureStatuses[lid] || (info && info.status) || "not_complete";
+    if (stNow === "completed") {
+      if (!localDoneByCourse[cid]) localDoneByCourse[cid] = new Set();
+      localDoneByCourse[cid].add(String(lid));
+    } else if (stNow === "revision") {
+      if (!localRevByCourse[cid]) localRevByCourse[cid] = new Set();
+      localRevByCourse[cid].add(String(lid));
+    }
+  });
+
 
   const ecMap = new Map();
   (d.enrolled_courses || []).forEach(c => {
-    const cid = String(c.course_id || "");
+    const cid = String(c.course_id || "").trim();
+    if (isDummyCourse(cid, c.course_name)) return;
     const meta = catById[cid] || {};
-    const totalV = Math.max(Number(c.total_videos || 0), Number(meta.total_videos || 0));
-    const doneV = Number(c.completed_videos || 0);
-    const pct = totalV > 0 ? Math.min(100, Math.round((doneV / totalV) * 100)) : (doneV > 0 ? 100 : 0);
+    const doneV = Math.max(Number(c.completed_videos || 0), localDoneByCourse[cid] ? localDoneByCourse[cid].size : 0);
+    const revV = Math.max(Number(c.revision_videos || 0), localRevByCourse[cid] ? localRevByCourse[cid].size : 0);
+    if (!c.is_enrolled && !meta.enrollment && !meta.user_owned_live && doneV === 0 && revV === 0) return;
+    const cachedTot = Number(localStorage.getItem(`rwa_sky_ctot_${cid}`) || 0);
+    const totalV = Math.max(Number(c.total_videos || 0), Number(meta.total_videos || 0), cachedTot);
     ecMap.set(cid, {
       ...c,
+      course_id: cid,
+      server_slug: meta.server_slug || "rwa_main",
       course_name: meta.course_name || c.course_name || `Batch #${cid}`,
-      total_videos: totalV,
-      remaining_videos: totalV > 0 ? Math.max(0, totalV - doneV) : 0,
-      completion_pct: pct
+      completed_videos: doneV,
+      revision_videos: revV,
+      total_videos: totalV
     });
   });
+
   catalogCourses.forEach(cc => {
-    const cid = String(cc.course_id || "");
-    if ((cc.enrollment || cc.user_owned_live) && !ecMap.has(cid)) {
-      const totalV = Number(cc.total_videos || 0);
+    const cid = String(cc.course_id || "").trim();
+    if (isDummyCourse(cid, cc.course_name)) return;
+    const doneV = localDoneByCourse[cid] ? localDoneByCourse[cid].size : 0;
+    const revV = localRevByCourse[cid] ? localRevByCourse[cid].size : 0;
+    if ((cc.enrollment || cc.user_owned_live || doneV > 0 || revV > 0) && !ecMap.has(cid)) {
+      const cachedTot = Number(localStorage.getItem(`rwa_sky_ctot_${cid}`) || 0);
+      const totalV = Math.max(Number(cc.total_videos || 0), cachedTot);
       ecMap.set(cid, {
-        course_id: cid, course_name: cc.course_name || `Batch #${cid}`,
-        completed_videos: 0, revision_videos: 0,
-        total_videos: totalV, remaining_videos: totalV, completion_pct: 0
+        course_id: cid,
+        server_slug: cc.server_slug || "rwa_main",
+        course_name: cc.course_name || `Batch #${cid}`,
+        completed_videos: doneV,
+        revision_videos: revV,
+        total_videos: totalV
       });
     }
   });
-  const ec = Array.from(ecMap.values());
+
+  const ecList = Array.from(ecMap.values());
+  const missingTotCourses = ecList.filter(x => Number(x.total_videos || 0) <= 0).slice(0, 6);
+  if (missingTotCourses.length) {
+    await Promise.all(missingTotCourses.map(async item => {
+      try {
+        const ck = `${item.server_slug || "rwa_main"}_${item.course_id}`;
+        let dbTree = (SKY.memCache.subjectsByCourse[ck] && SKY.memCache.subjectsByCourse[ck].tree) || null;
+        if (!dbTree && typeof window.rwaEncIdbGet === "function") {
+          const idbT = await window.rwaEncIdbGet(`tree_${ck}`);
+          if (idbT && idbT.tree) dbTree = idbT.tree;
+        }
+        if (!dbTree) {
+          const ft = await fetchDbCourseFullTree(item.server_slug || "rwa_main", item.course_id);
+          if (ft && ft.course) dbTree = ft.course;
+        }
+        if (dbTree && Array.isArray(dbTree.subjects)) {
+          let tot = 0;
+          dbTree.subjects.forEach(sub => {
+            const chCnt = (sub.chapters || []).reduce((acc, ch) => {
+              const ls = Array.isArray(ch.lessons) ? ch.lessons : [];
+              const vids = ls.filter(l => Boolean(l && (l.video_url || l.play_url))).length;
+              return acc + (vids > 0 ? vids : ls.length);
+            }, 0);
+            tot += Math.max(Number(sub.video_count || 0), chCnt);
+          });
+          if (tot > 0) {
+            item.total_videos = tot;
+            try { localStorage.setItem(`rwa_sky_ctot_${item.course_id}`, String(tot)); } catch {}
+          }
+        }
+      } catch {}
+    }));
+  }
+
+  let totVAll = 0, totDAll = 0, totRevAll = 0;
+  const ec = ecList.map(c => {
+    const doneV = Number(c.completed_videos || 0);
+    const revV = Number(c.revision_videos || 0);
+    const totalV = Math.max(Number(c.total_videos || 0), doneV);
+    const remV = Math.max(0, totalV - doneV);
+    const pctVal = totalV > 0 ? Math.min(100, Math.round((doneV / totalV) * 100)) : 0;
+    totVAll += totalV;
+    totDAll += Math.min(doneV, totalV);
+    totRevAll += revV;
+    return { ...c, completed_videos: doneV, revision_videos: revV, total_videos: totalV, remaining_videos: remV, completion_pct: pctVal };
+  }).sort((a, b) => (b.completed_videos - a.completed_videos) || (b.completion_pct - a.completion_pct));
+
+  const finalOverallPct = totVAll > 0 ? Math.min(100, Math.round((totDAll / totVAll) * 100)) : 0;
+  const finalDeg = Math.round((finalOverallPct / 100) * 360);
+  document.getElementById("progDonutRing").style.background = `conic-gradient(#1d4ed8 0deg ${finalDeg}deg, #e2e8f0 ${finalDeg}deg 360deg)`;
+  document.getElementById("progDonutPct").textContent = `${finalOverallPct}%`;
+  document.getElementById("progVideosCount").textContent = Math.max(Number(s.videos_watched || 0), totDAll);
+  const finalRevCnt = Math.max(Number(s.revision_count || 0), totRevAll);
+  document.getElementById("progRevisionSummary").textContent = finalRevCnt ? `🔁 ${finalRevCnt} Classes marked for Revision` : "";
+
   document.getElementById("progEnrolledCoursesList").innerHTML = ec.length ? ec.map(c => `
     <div class="flex items-center gap-3 pb-3 border-b border-slate-100 last:border-0">
       <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">📖</div>
       <div class="min-w-0 flex-1">
         <div class="font-bold text-xs truncate">${esc(c.course_name)}</div>
         <div class="flex items-center gap-2 mt-1.5">
-          <div class="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-700 rounded-full" style="width:${Math.max(2, c.completion_pct)}%"></div></div>
-          <span class="text-[10px] font-bold text-slate-500 shrink-0">${c.completed_videos}/${c.total_videos} videos</span>
+          <div class="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-indigo-700 rounded-full" style="width:${c.completion_pct > 0 ? Math.max(4, c.completion_pct) : 0}%"></div></div>
+          <span class="text-[10px] font-bold text-slate-500 shrink-0">${c.completed_videos}/${c.total_videos} classes</span>
         </div>
-        <div class="text-[10px] text-slate-400 mt-0.5">Remaining: ${c.remaining_videos}${c.revision_videos ? ` • 🔁 ${c.revision_videos} Revision` : ""}</div>
+        <div class="text-[10px] text-slate-500 font-semibold mt-0.5">✅ Complete: ${c.completed_videos} • ⏳ Baki: ${c.remaining_videos}${c.revision_videos ? ` • 🔁 ${c.revision_videos} Revision` : ""}</div>
       </div>
       <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 font-black text-xs shrink-0">${c.completion_pct}%</span>
-    </div>`).join("") : `<div class="text-center py-4 text-xs text-slate-400 font-bold">No courses started yet.</div>`;
+    </div>`).join("") : `<div class="text-center py-4 text-xs text-slate-400 font-bold">Abhi koi enrolled course ya started class nahi hai.</div>`;
 
   const et = d.enrolled_test_series || [];
   document.getElementById("progEnrolledTestsList").innerHTML = et.length ? et.map(t => `
