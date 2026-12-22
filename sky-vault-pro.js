@@ -1,11 +1,12 @@
 // =========================================================================
 // RAJ PROJECT — RWA SKY PRO VAULT, LIVE RADAR & 24H SHORTENER | sky-vault-pro.js
-// Modular Frontend Engine:
+// Complete Upgraded Modular Engine (Zero Browser Prompt/Confirm URL Leak):
 //  1. 3D Smart Revision Vault (Auto-Create Course->Subject->Topic->Class PDF)
-//  2. Fullscreen + Landscape Screenshot PDF Reader (Auto-Sink Sort + Undo)
-//  3. Manual Series + JSON & Drive-Image Test Studio (No-Edit Image Attach)
-//  4. Live Online Radar Ping + Complete User Activity Logger
-//  5. In-App 24h Link Shortener Gate (AroLinks + Strict Device ID Lock)
+//  2. Custom 3D Input & Confirm Popups (No Browser/GitHub URL Shown)
+//  3. Fullscreen + Landscape Screenshot PDF Reader (Auto-Sink Sort + Undo)
+//  4. Manual Series + JSON & Drive-Image Test Studio (No-Edit Image Attach)
+//  5. Live Online Radar Ping + Complete User Activity Logger
+//  6. In-App 24h Link Shortener Gate (AroLinks + Strict Device ID Lock)
 // =========================================================================
 
 (function initRwaSkyVaultPro() {
@@ -134,7 +135,7 @@
   };
 
   // =========================================================================
-  // 2. INJECT OVERLAYS (SS CAPTURE MODAL + FULLSCREEN PDF + SHORTENER GATE)
+  // 2. INJECT OVERLAYS (SS CAPTURE + FULLSCREEN PDF + SHORTENER + 3D DIALOG)
   // =========================================================================
   function ensureProVaultDom() {
     if (document.getElementById("skyVaultProOverlaysRoot")) return;
@@ -170,7 +171,7 @@
             🖼️ Choose Screenshot from Gallery
             <input type="file" accept="image/*" onchange="skyOnGallerySsPicked(this)" class="hidden">
           </label>
-          <input id="ssNoteInp" type="text" placeholder="Short note (optional, e.g. IMP Formula / Doubt Q.12)..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none">
+          <input id="ssNoteInp" type="text" placeholder="Short note (optional, e.g. IMP Formula / Doubt Q.12)..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none" style="background:var(--rwa-card);color:var(--rwa-text);">
           <div class="grid grid-cols-2 gap-2">
             <button id="ssSaveDriveBtn" onclick="skyConfirmSaveScreenshotToVault()" class="rwa-btn-blue py-2.5 text-xs">☁️ Save to Revision PDF</button>
             <button onclick="skyDownloadRawSsPng()" class="btn-3d-action py-2.5 bg-slate-900 text-white font-black text-xs">⬇ Save PNG Only</button>
@@ -222,7 +223,7 @@
             <div class="pt-2 border-t border-slate-200 space-y-2">
               <div class="text-[11px] font-extrabold text-slate-600">Already got 6-Digit Key? Paste here:</div>
               <div class="flex gap-2">
-                <input id="shManualCodeInp" type="text" maxlength="8" placeholder="6-DIGIT KEY" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono font-black uppercase text-center text-xs outline-none">
+                <input id="shManualCodeInp" type="text" maxlength="8" placeholder="6-DIGIT KEY" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono font-black uppercase text-center text-xs outline-none" style="background:var(--rwa-card);color:var(--rwa-text);">
                 <button onclick="skyVerifyManualShortenerCode()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">Verify</button>
               </div>
             </div>
@@ -239,9 +240,113 @@
           </div>
         </div>
       </div>
+
+      <!-- MODAL D: CUSTOM 3D POPUP (ZERO BROWSER / GITHUB URL LEAK) -->
+      <div id="skyVaultDialogModal" class="modal-bg" style="z-index:105;" onclick="if(event.target===this) _skyDlgCancel()">
+        <div class="sky-card max-w-sm w-full overflow-hidden">
+          <div id="skyDlgHeader" class="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center text-xl shrink-0">
+                <span id="skyDlgIcon">📁</span>
+              </div>
+              <div class="min-w-0">
+                <div id="skyDlgTitle" class="font-black text-sm truncate">Create New</div>
+                <div id="skyDlgSub" class="text-[10px] font-bold opacity-85 truncate">RWA Sky Portal</div>
+              </div>
+            </div>
+            <button type="button" onclick="_skyDlgCancel()" class="bg-white/20 border-0 text-white w-8 h-8 rounded-full font-black cursor-pointer shrink-0">✕</button>
+          </div>
+          <div class="p-4 space-y-3">
+            <div id="skyDlgMsg" class="text-xs font-bold leading-relaxed" style="color:var(--rwa-sub);"></div>
+            <div id="skyDlgInputWrap" class="hidden space-y-1.5">
+              <input id="skyDlgInput" type="text" placeholder="Type here..." onkeydown="if(event.key==='Enter') _skyDlgSubmit(); else if(event.key==='Escape') _skyDlgCancel();" class="w-full px-3.5 py-3 rounded-xl border-2 border-blue-300 focus:border-blue-600 text-sm font-extrabold outline-none" style="background:var(--rwa-card);color:var(--rwa-text);">
+              <div id="skyDlgErr" class="hidden text-[11px] font-black text-rose-600"></div>
+            </div>
+            <div class="flex gap-2.5 pt-1">
+              <button type="button" onclick="_skyDlgCancel()" class="btn-3d-action flex-1 py-2.5 bg-slate-200 text-slate-800 font-black text-xs">Cancel</button>
+              <button type="button" id="skyDlgOkBtn" onclick="_skyDlgSubmit()" class="rwa-btn-blue flex-1 py-2.5 text-xs">Confirm</button>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
     document.body.appendChild(root);
   }
+
+  // ---- CUSTOM 3D PROMPT & CONFIRM ENGINE (ZERO BROWSER DIALOGS) ----
+  let _dlgMode = "prompt";
+  let _dlgResolver = null;
+
+  window._skyDlgCancel = function() {
+    document.getElementById("skyVaultDialogModal")?.classList.remove("show");
+    if (_dlgResolver) {
+      const fn = _dlgResolver;
+      _dlgResolver = null;
+      fn(_dlgMode === "confirm" ? false : null);
+    }
+  };
+
+  window._skyDlgSubmit = function() {
+    if (_dlgMode === "prompt") {
+      const inp = document.getElementById("skyDlgInput");
+      const err = document.getElementById("skyDlgErr");
+      const val = (inp ? inp.value : "").trim();
+      if (!val) {
+        if (err) { err.textContent = "⚠️ Kripya naam / text enter karein."; err.classList.remove("hidden"); }
+        inp?.focus();
+        return;
+      }
+      document.getElementById("skyVaultDialogModal")?.classList.remove("show");
+      if (_dlgResolver) { const fn = _dlgResolver; _dlgResolver = null; fn(val); }
+      return;
+    }
+    document.getElementById("skyVaultDialogModal")?.classList.remove("show");
+    if (_dlgResolver) { const fn = _dlgResolver; _dlgResolver = null; fn(true); }
+  };
+
+  window.skyCustomPrompt = function(opts = {}) {
+    ensureProVaultDom();
+    _dlgMode = "prompt";
+    const hdr = document.getElementById("skyDlgHeader");
+    hdr.className = "p-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between gap-2";
+    document.getElementById("skyDlgIcon").textContent = opts.icon || "📁";
+    document.getElementById("skyDlgTitle").textContent = opts.title || "Enter Details";
+    document.getElementById("skyDlgSub").textContent = opts.subtitle || "3D Smart Revision Vault";
+    document.getElementById("skyDlgMsg").textContent = opts.message || "";
+    document.getElementById("skyDlgInputWrap").classList.remove("hidden");
+    document.getElementById("skyDlgErr").classList.add("hidden");
+    const inp = document.getElementById("skyDlgInput");
+    inp.value = opts.defaultValue || "";
+    inp.placeholder = opts.placeholder || "Naam likhein...";
+    const okBtn = document.getElementById("skyDlgOkBtn");
+    okBtn.textContent = opts.okText || "Save →";
+    okBtn.className = "rwa-btn-blue flex-1 py-2.5 text-xs";
+    document.getElementById("skyVaultDialogModal").classList.add("show");
+    setTimeout(() => inp.focus(), 80);
+    return new Promise(resolve => { _dlgResolver = resolve; });
+  };
+
+  window.skyCustomConfirm = function(opts = {}) {
+    ensureProVaultDom();
+    _dlgMode = "confirm";
+    const isDanger = opts.danger !== false;
+    const hdr = document.getElementById("skyDlgHeader");
+    hdr.className = isDanger
+      ? "p-4 bg-gradient-to-r from-rose-600 to-red-600 text-white flex items-center justify-between gap-2"
+      : "p-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between gap-2";
+    document.getElementById("skyDlgIcon").textContent = opts.icon || (isDanger ? "🗑️" : "❓");
+    document.getElementById("skyDlgTitle").textContent = opts.title || "Confirm Action";
+    document.getElementById("skyDlgSub").textContent = opts.subtitle || "RWA Sky Portal";
+    document.getElementById("skyDlgMsg").textContent = opts.message || "Kya aap sure hain?";
+    document.getElementById("skyDlgInputWrap").classList.add("hidden");
+    const okBtn = document.getElementById("skyDlgOkBtn");
+    okBtn.textContent = opts.okText || (isDanger ? "Yes, Delete" : "Confirm");
+    okBtn.className = isDanger
+      ? "flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-black text-xs border-0 cursor-pointer"
+      : "rwa-btn-blue flex-1 py-2.5 text-xs";
+    document.getElementById("skyVaultDialogModal").classList.add("show");
+    return new Promise(resolve => { _dlgResolver = resolve; });
+  };
 
   // =========================================================================
   // 3. CLEAN RAW VIDEO FRAME SCREENSHOT -> AUTO-CREATE VAULT MODAL
@@ -528,8 +633,20 @@
   }
 
   window.skyCreateVaultFolder = async function(level) {
-    const lbl = level === "series" ? "Series" : (level === "subject" ? "Subject" : "Class Folder");
-    const title = prompt(`Naya ${lbl} ka naam likhein:`);
+    const metaMap = {
+      series:  { lbl: "Manual Series", icon: "📁", ph: "e.g. SSC GD Maths 2027" },
+      subject: { lbl: "Subject",       icon: "📘", ph: "e.g. Arithmetic / Reasoning" },
+      class:   { lbl: "Class Folder",  icon: "🎬", ph: "e.g. Percentage Class #1" }
+    };
+    const m = metaMap[level] || metaMap.class;
+    const title = await window.skyCustomPrompt({
+      icon: m.icon,
+      title: `New ${m.lbl}`,
+      subtitle: "3D Smart Revision Vault",
+      message: `Naye ${m.lbl} ka naam enter karein:`,
+      placeholder: m.ph,
+      okText: `➕ Create ${m.lbl}`
+    });
     if (!title || !title.trim()) return;
     const payload = { user_id: _uid(), level, title: title.trim() };
     if (level !== "series") payload.series_id = PRO_STATE.nav.series.series_id;
@@ -538,12 +655,19 @@
     if (res.ok) {
       await _reloadVaultTree();
       _drawVaultView();
-      _toast(`✅ ${lbl} created!`, "success");
+      _toast(`✅ ${m.lbl} created!`, "success");
     } else _toast((res.data && res.data.message) || "Create failed", "error");
   };
 
   window.skyDeleteVaultFolder = async function(level, id) {
-    if (!confirm("Kya aap is folder aur iske sabhi Drive screenshots delete karna chahte hain?")) return;
+    const ok = await window.skyCustomConfirm({
+      icon: "🗑️",
+      title: "Delete Folder?",
+      message: "Kya aap is folder aur iske sabhi Drive screenshots permanently delete karna chahte hain?",
+      okText: "🗑 Yes, Delete",
+      danger: true
+    });
+    if (!ok) return;
     const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/tree?user_id=${encodeURIComponent(_uid())}&level=${encodeURIComponent(level)}&id=${encodeURIComponent(id)}`, "DELETE");
     if (res.ok) {
       await _reloadVaultTree();
@@ -650,7 +774,6 @@
     _drawVaultView();
     if (PRO_STATE.pdfReader.open) _renderRevPdfFsContent();
 
-    // Show 3.5s Undo Toast when auto-sinking
     const ut = document.getElementById("revPdfUndoToast");
     const uTxt = document.getElementById("revPdfUndoTxt");
     if (ut && PRO_STATE.pdfReader.open) {
@@ -674,7 +797,14 @@
   };
 
   window.skyDeleteRevPage = async function(pageId) {
-    if (!confirm("Is screenshot ko PDF aur Google Drive dono se delete karein?")) return;
+    const ok = await window.skyCustomConfirm({
+      icon: "🗑️",
+      title: "Delete Screenshot?",
+      message: "Is screenshot ko PDF aur Google Drive dono se permanently delete karein?",
+      okText: "🗑 Delete",
+      danger: true
+    });
+    if (!ok) return;
     const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/pages?user_id=${encodeURIComponent(_uid())}&page_id=${encodeURIComponent(pageId)}`, "DELETE");
     if (res.ok) {
       PRO_STATE.pages = PRO_STATE.pages.filter(p => p.page_id !== pageId);
@@ -849,11 +979,11 @@
           <div class="font-black text-sm">➕ Upload / Build JSON Test</div>
           <button onclick="skyLoadSampleManualJson()" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-black text-[10px] border-0 cursor-pointer">📋 Sample JSON</button>
         </div>
-        <input id="mtTitleInp" type="text" placeholder="Test Title (e.g. Percentage Revision Test)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+        <input id="mtTitleInp" type="text" placeholder="Test Title (e.g. Percentage Revision Test)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" style="background:var(--rwa-card);color:var(--rwa-text);">
         <div class="grid grid-cols-3 gap-2 text-xs">
-          <input id="mtMinsInp" type="number" value="15" placeholder="Mins" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold">
-          <input id="mtPosInp" type="number" step="0.5" value="2" placeholder="+Marks" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold">
-          <input id="mtNegInp" type="number" step="0.25" value="0.5" placeholder="-Neg" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold">
+          <input id="mtMinsInp" type="number" value="15" placeholder="Mins" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold" style="background:var(--rwa-card);color:var(--rwa-text);">
+          <input id="mtPosInp" type="number" step="0.5" value="2" placeholder="+Marks" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold" style="background:var(--rwa-card);color:var(--rwa-text);">
+          <input id="mtNegInp" type="number" step="0.25" value="0.5" placeholder="-Neg" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold" style="background:var(--rwa-card);color:var(--rwa-text);">
         </div>
         <div class="flex gap-2">
           <label class="flex-1 py-2 rounded-xl bg-slate-900 text-white font-black text-xs text-center cursor-pointer">
@@ -862,7 +992,7 @@
           </label>
           <button onclick="skyValidateManualJsonText()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs border-0 cursor-pointer">✅ Parse & Preview</button>
         </div>
-        <textarea id="mtJsonArea" rows="5" placeholder='Paste JSON array here...' class="w-full p-2.5 rounded-xl border border-slate-300 text-[11px] font-mono outline-none">${PRO_STATE.editingTestQs.length ? _esc(JSON.stringify(PRO_STATE.editingTestQs, null, 2)) : ""}</textarea>
+        <textarea id="mtJsonArea" rows="5" placeholder='Paste JSON array here...' class="w-full p-2.5 rounded-xl border border-slate-300 text-[11px] font-mono outline-none" style="background:var(--rwa-card);color:var(--rwa-text);">${PRO_STATE.editingTestQs.length ? _esc(JSON.stringify(PRO_STATE.editingTestQs, null, 2)) : ""}</textarea>
         <div id="mtPreviewList" class="space-y-2">${qsPreview}</div>
         <button onclick="skySaveManualVaultTest()" class="rwa-btn-blue py-3 text-xs">💾 Save Manual Test</button>
       </div>`;
@@ -954,7 +1084,14 @@
   };
 
   window.skyDelManualVaultTest = async function(tid) {
-    if (!confirm("Is manual test ko delete karein?")) return;
+    const ok = await window.skyCustomConfirm({
+      icon: "🗑️",
+      title: "Delete Manual Test?",
+      message: "Kya aap is saved JSON test ko delete karna chahte hain?",
+      okText: "🗑 Delete",
+      danger: true
+    });
+    if (!ok) return;
     const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/tests?user_id=${encodeURIComponent(_uid())}&test_id=${encodeURIComponent(tid)}`, "DELETE");
     if (res.ok) {
       PRO_STATE.tests = PRO_STATE.tests.filter(x => x.test_id !== tid);
@@ -1101,7 +1238,6 @@
     }
   };
 
-  // Listen for in-app postMessage completion
   window.addEventListener("message", (ev) => {
     if (ev && ev.data && ev.data.type === "RWA_SHORTENER_OK") {
       window.skyCheckShortenerUnlockedNow();
