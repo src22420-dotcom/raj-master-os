@@ -1,0 +1,1119 @@
+// =========================================================================
+// RAJ PROJECT — RWA SKY PRO VAULT, LIVE RADAR & 24H SHORTENER | sky-vault-pro.js
+// Modular Frontend Engine:
+//  1. 3D Smart Revision Vault (Auto-Create Course->Subject->Topic->Class PDF)
+//  2. Fullscreen + Landscape Screenshot PDF Reader (Auto-Sink Sort + Undo)
+//  3. Manual Series + JSON & Drive-Image Test Studio (No-Edit Image Attach)
+//  4. Live Online Radar Ping + Complete User Activity Logger
+//  5. In-App 24h Link Shortener Gate (AroLinks + Strict Device ID Lock)
+// =========================================================================
+
+(function initRwaSkyVaultPro() {
+  const PRO_STATE = {
+    tree: [],
+    storage: { used_mb: 0, max_mb: 100, drive_ready: false },
+    nav: { level: "series", series: null, subject: null, cls: null, subTab: "pdf" },
+    pages: [],
+    tests: [],
+    pageFilter: "all",
+    pdfReader: { open: false, landscape: false, zoom: 1.0, night: false, barsHidden: false },
+    undoTimer: null,
+    lastUndo: null,
+    editingTestQs: [],
+    editingTestId: "",
+    shortenerCfg: { enabled: false, pass_mode: "per_item", validity_hours: 24, guide_video_url: "" },
+    shortenerPasses: [],
+    activeShortenerItem: null,
+    liveAction: { view: "home", action: "Home Screen", item: "" },
+    sessionStartedTs: Math.floor(Date.now() / 1000),
+    radarTimer: null,
+    pendingSsDataUrl: "",
+    pendingSsSec: 0
+  };
+  window.SKY_VAULT_PRO = PRO_STATE;
+
+  const _esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const _toast = (m, t = "info") => { if (typeof window.skyToast === "function") window.skyToast(m, t); };
+  const _uid = () => (window.SKY && window.SKY.user && window.SKY.user.user_id) ? String(window.SKY.user.user_id).trim() : "";
+  const _did = () => (typeof window.getPersistentDeviceId === "function" ? window.getPersistentDeviceId() : (localStorage.getItem("rwa_device_id_v3") || "dev_web"));
+  const _slug = () => (window.SKY && window.SKY.slug) || "rwa";
+
+  const STATUS_META = {
+    not_complete: { lbl: "⭕ Not Complete", cls: "bg-slate-100 text-slate-700 border-slate-300", rank: 0 },
+    revision:     { lbl: "🔁 Revision",     cls: "bg-amber-100 text-amber-900 border-amber-300", rank: 1 },
+    rev2:         { lbl: "🔥 2nd Revision", cls: "bg-purple-100 text-purple-900 border-purple-300", rank: 2 },
+    complete:     { lbl: "✅ Complete",     cls: "bg-emerald-100 text-emerald-800 border-emerald-300", rank: 3 }
+  };
+
+  function _fmtSec(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function _compressImageFileOrDataUrl(src, maxW = 1280, quality = 0.76) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        cv.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(cv.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = () => reject(new Error("Image read failed"));
+      img.src = src;
+    });
+  }
+
+  function _fileToCompressedDataUrl(file, maxW = 1280, quality = 0.76) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => _compressImageFileOrDataUrl(fr.result, maxW, quality).then(resolve).catch(reject);
+      fr.onerror = () => reject(new Error("File read error"));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // =========================================================================
+  // 1. LIVE ONLINE RADAR + FULL USER ACTIVITY LOGGER
+  // =========================================================================
+  window.skySetLiveAction = function(view, action, item = "") {
+    PRO_STATE.liveAction = { view: view || "home", action: action || "Active", item: item || "" };
+  };
+
+  window.skyLogActivity = function(eventType, title = "", detail = "", meta = {}) {
+    const uid = _uid();
+    if (!uid || typeof window.skyApi !== "function") return;
+    const u = window.SKY.user || {};
+    window.skyApi(`/api/v1/sky/${_slug()}/activity/log`, "POST", {
+      user_id: uid,
+      user_name: u.name || "Student",
+      phone: u.phone || "",
+      device_id: _did(),
+      event_type: eventType,
+      title,
+      detail,
+      meta
+    }).catch(() => {});
+  };
+
+  window.startSkyLiveRadarPing = function() {
+    if (PRO_STATE.radarTimer) clearTimeout(PRO_STATE.radarTimer);
+    const schedule = () => {
+      PRO_STATE.radarTimer = setTimeout(sendPing, (50 + Math.floor(Math.random() * 15)) * 1000);
+    };
+    const sendPing = async () => {
+      if (document.hidden) { schedule(); return; }
+      const uid = _uid();
+      if (!uid || typeof window.skyApi !== "function") { schedule(); return; }
+      const u = window.SKY.user || {};
+      const act = PRO_STATE.liveAction;
+      try {
+        const res = await window.skyApi(`/api/v1/sky/${_slug()}/live/ping`, "POST", {
+          user_id: uid,
+          user_name: u.name || "Student",
+          phone: u.phone || "",
+          device_id: _did(),
+          current_view: act.view || (window.SKY && window.SKY.activeView) || "home",
+          current_action: act.action || "Browsing Portal",
+          current_item: act.item || "",
+          session_started_ts: PRO_STATE.sessionStartedTs
+        });
+        if (res.ok && res.data && res.data.valid === false && res.data.reason === "force_logout") {
+          if (typeof window.triggerSkyExpiredRelogin === "function") {
+            window.triggerSkyExpiredRelogin(res.data.message || "Admin ne session logout kiya hai.");
+          }
+          return;
+        }
+      } catch {}
+      schedule();
+    };
+    sendPing();
+  };
+
+  // =========================================================================
+  // 2. INJECT OVERLAYS (SS CAPTURE MODAL + FULLSCREEN PDF + SHORTENER GATE)
+  // =========================================================================
+  function ensureProVaultDom() {
+    if (document.getElementById("skyVaultProOverlaysRoot")) return;
+    const root = document.createElement("div");
+    root.id = "skyVaultProOverlaysRoot";
+    root.innerHTML = `
+      <style>
+        #revPdfFsOverlay.rev-css-rot {
+          position: fixed !important; top: 50% !important; left: 50% !important;
+          width: 100vh !important; height: 100vw !important;
+          transform: translate(-50%, -50%) rotate(90deg) !important; z-index: 99999 !important;
+        }
+        #revPdfFsOverlay.rev-bars-hidden #revPdfFsBar { transform: translateY(-115%); opacity: 0; pointer-events: none; }
+        #revPdfFsBar { transition: transform 0.22s ease, opacity 0.22s ease; }
+        .rev-pdf-invert img { filter: invert(0.92) hue-rotate(180deg); }
+      </style>
+
+      <!-- MODAL A: CLEAN SCREENSHOT AUTO-SAVE TO 3D REVISION VAULT -->
+      <div id="skySsSaveModal" class="modal-bg" style="z-index:98;">
+        <div class="sky-card max-w-md w-full p-4 space-y-3 max-h-[92vh] overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <h3 class="font-black text-sm m-0">📸 Save Board Screenshot to 3D PDF</h3>
+            <button onclick="closeModalById('skySsSaveModal')" class="bg-transparent border-0 text-rose-600 font-black text-base cursor-pointer">✕</button>
+          </div>
+          <div id="ssAutoHierarchyBadge" class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-extrabold text-blue-900"></div>
+          <div id="ssPreviewWrap" class="rounded-2xl overflow-hidden bg-slate-900 border border-slate-700 aspect-video flex items-center justify-center">
+            <img id="ssPreviewImg" src="" class="max-h-56 w-full object-contain hidden">
+            <div id="ssGalleryHint" class="text-center p-4 text-xs text-slate-300 font-bold hidden">
+              YouTube video par phone screenshot lein aur niche se upload karein:
+            </div>
+          </div>
+          <label id="ssGalleryPickBtn" class="hidden rwa-btn-blue block text-center py-2.5 text-xs cursor-pointer">
+            🖼️ Choose Screenshot from Gallery
+            <input type="file" accept="image/*" onchange="skyOnGallerySsPicked(this)" class="hidden">
+          </label>
+          <input id="ssNoteInp" type="text" placeholder="Short note (optional, e.g. IMP Formula / Doubt Q.12)..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold outline-none">
+          <div class="grid grid-cols-2 gap-2">
+            <button id="ssSaveDriveBtn" onclick="skyConfirmSaveScreenshotToVault()" class="rwa-btn-blue py-2.5 text-xs">☁️ Save to Revision PDF</button>
+            <button onclick="skyDownloadRawSsPng()" class="btn-3d-action py-2.5 bg-slate-900 text-white font-black text-xs">⬇ Save PNG Only</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL B: FULLSCREEN + LANDSCAPE 3D REVISION PDF READER -->
+      <div id="revPdfFsOverlay" class="fixed inset-0 z-[97] bg-[#090e1c] text-white hidden flex-col">
+        <div id="revPdfFsBar" class="p-2.5 bg-[#111c34] border-b border-slate-700 flex items-center justify-between gap-2">
+          <button onclick="skyCloseRevPdfFs()" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white font-black text-xs border-0 cursor-pointer shrink-0">✖ Close</button>
+          <div class="min-w-0 flex-1 text-center">
+            <div id="revPdfFsTitle" class="text-xs font-black truncate">Revision PDF</div>
+            <div id="revPdfFsSub" class="text-[10px] text-sky-300 font-bold">0 Pages</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="skyAdjRevPdfZoom(-0.15)" class="px-2 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">−</button>
+            <button onclick="skyAdjRevPdfZoom(0.15)" class="px-2 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer">+</button>
+            <button id="revPdfFsRotBtn" onclick="skyToggleRevPdfLandscape()" class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white font-black text-xs border-0 cursor-pointer" title="Landscape">🔄</button>
+            <button onclick="skyToggleRevPdfNight()" class="px-2.5 py-1.5 rounded-lg bg-slate-700 text-white font-black text-xs border-0 cursor-pointer" title="Invert">🌙</button>
+          </div>
+        </div>
+        <div id="revPdfFsFilters" class="px-3 py-2 bg-[#0d1629] border-b border-slate-800 flex gap-1.5 overflow-x-auto hide-scrollbar"></div>
+        <div id="revPdfFsBody" onclick="skyOnRevPdfBodyTap(event)" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
+        <div id="revPdfUndoToast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] bg-slate-900 border-2 border-amber-400 text-white px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-black">
+          <span id="revPdfUndoTxt">Moved to bottom</span>
+          <button onclick="skyUndoRevPageStatus()" class="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 font-black border-0 cursor-pointer">↩ Undo</button>
+        </div>
+      </div>
+
+      <!-- MODAL C: IN-APP 24H SHORTENER KEY GATE (AROLINKS + DEVICE LOCK) -->
+      <div id="skyShortenerModal" class="modal-bg" style="z-index:98;">
+        <div class="sky-card max-w-md w-full overflow-hidden max-h-[94vh] flex flex-col">
+          <div class="p-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-black uppercase text-amber-300">🔑 24h Free Access Pass • Device Locked</div>
+              <h3 id="shModalItemTitle" class="font-black text-sm truncate m-0">Course / Test Series</h3>
+            </div>
+            <button onclick="closeSkyShortenerModal()" class="bg-white/20 border-0 text-white w-8 h-8 rounded-full font-black cursor-pointer shrink-0">✕</button>
+          </div>
+          <div id="shStepIntro" class="p-4 space-y-3 overflow-y-auto">
+            <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs space-y-1 text-slate-800">
+              <div class="font-black text-blue-800">🛡️ 24 Ghante ke liye Free Unlock Karein</div>
+              <div class="font-semibold">Short link isi app ke andar open hoga. Verify hote hi yeh course/test aapke isi Device ID par <b id="shValHrsTxt">24</b> ghante ke liye unlock ho jayega.</div>
+            </div>
+            <div id="shDeviceBadge" class="text-[10.5px] font-mono font-bold text-center text-slate-500"></div>
+            <button id="shGenBtn" onclick="skyGenerateShortenerLink()" class="rwa-btn-blue py-3 text-sm">🔑 Generate 24h Key (In-App)</button>
+            <a id="shGuideBtn" href="#" target="_blank" class="hidden block text-center py-2.5 rounded-xl bg-amber-100 text-amber-900 font-black text-xs no-underline border border-amber-300">🎥 Key Kaise Banaye? (Video Guide)</a>
+            <div class="pt-2 border-t border-slate-200 space-y-2">
+              <div class="text-[11px] font-extrabold text-slate-600">Already got 6-Digit Key? Paste here:</div>
+              <div class="flex gap-2">
+                <input id="shManualCodeInp" type="text" maxlength="8" placeholder="6-DIGIT KEY" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono font-black uppercase text-center text-xs outline-none">
+                <button onclick="skyVerifyManualShortenerCode()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">Verify</button>
+              </div>
+            </div>
+          </div>
+          <div id="shStepWeb" class="hidden flex-1 flex flex-col">
+            <div class="px-3 py-2 bg-slate-900 text-white flex items-center justify-between gap-2 text-[11px]">
+              <span id="shWebStatus" class="font-bold text-amber-300 truncate">⏳ Complete steps inside app (No bypass)...</span>
+              <div class="flex gap-1.5 shrink-0">
+                <button onclick="skyCheckShortenerUnlockedNow()" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-black border-0 cursor-pointer">✅ Check</button>
+                <button onclick="skyOpenShortenerFallbackTab()" class="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-black border-0 cursor-pointer">↗ Open</button>
+              </div>
+            </div>
+            <iframe id="shInAppFrame" class="w-full h-[66vh] border-0 bg-white" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-top-navigation-by-user-activation" src=""></iframe>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(root);
+  }
+
+  // =========================================================================
+  // 3. CLEAN RAW VIDEO FRAME SCREENSHOT -> AUTO-CREATE VAULT MODAL
+  // =========================================================================
+  window.skyOpenVaultScreenshotModal = function(dataUrl, videoSec = 0, isYtFallback = false) {
+    ensureProVaultDom();
+    PRO_STATE.pendingSsDataUrl = dataUrl || "";
+    PRO_STATE.pendingSsSec = Math.max(0, Math.floor(videoSec || 0));
+
+    const p = (window.SKY && window.SKY.player) || {};
+    const c = p.course || (window.SKY && window.SKY.courseNav && window.SKY.courseNav.course) || {};
+    const l = p.lec || {};
+    const nav = (window.SKY && window.SKY.courseNav) || {};
+    const subObj = (nav.subjects || []).find(s => String(s.subject_id) === String(nav.subjectId)) || {};
+    const topObj = (nav.topics || []).find(t => String(t.topic_id) === String(nav.topicId)) || {};
+
+    const badge = document.getElementById("ssAutoHierarchyBadge");
+    if (badge) {
+      badge.innerHTML = `📁 Auto Folder: <b>${_esc(c.course_name || "My Revision")}</b> › <b>${_esc(subObj.subject_name || "General")}</b> › <b>${_esc(l.title || topObj.topic_name || "Class")}</b> ${videoSec ? `<span class="text-blue-600">(⏱ ${_fmtSec(videoSec)})</span>` : ""}`;
+    }
+
+    const img = document.getElementById("ssPreviewImg");
+    const gh = document.getElementById("ssGalleryHint");
+    const gb = document.getElementById("ssGalleryPickBtn");
+    document.getElementById("ssNoteInp").value = "";
+
+    if (dataUrl && !isYtFallback) {
+      img.src = dataUrl;
+      img.classList.remove("hidden");
+      gh.classList.add("hidden");
+      gb.classList.add("hidden");
+    } else {
+      img.src = "";
+      img.classList.add("hidden");
+      gh.classList.remove("hidden");
+      gb.classList.remove("hidden");
+    }
+    document.getElementById("skySsSaveModal")?.classList.add("show");
+  };
+
+  window.skyOnGallerySsPicked = async function(inp) {
+    const f = inp && inp.files && inp.files[0];
+    if (!f) return;
+    try {
+      const comp = await _fileToCompressedDataUrl(f, 1280, 0.78);
+      PRO_STATE.pendingSsDataUrl = comp;
+      const img = document.getElementById("ssPreviewImg");
+      img.src = comp;
+      img.classList.remove("hidden");
+      document.getElementById("ssGalleryHint")?.classList.add("hidden");
+    } catch { _toast("Image load nahi ho payi.", "error"); }
+  };
+
+  window.skyDownloadRawSsPng = function() {
+    if (!PRO_STATE.pendingSsDataUrl) return _toast("Pehle screenshot capture ya select karein.", "warning");
+    const a = document.createElement("a");
+    a.href = PRO_STATE.pendingSsDataUrl;
+    a.download = `RWA_Board_${_fmtSec(PRO_STATE.pendingSsSec).replace(/:/g, "-")}.jpg`;
+    document.body.appendChild(a); a.click(); a.remove();
+    _toast("📸 Image device mein save ho gayi!", "success");
+  };
+
+  window.skyConfirmSaveScreenshotToVault = async function() {
+    if (!_uid()) return _toast("Screenshot cloud mein save karne ke liye login karein.", "warning");
+    if (!PRO_STATE.pendingSsDataUrl) return _toast("Pehle screenshot select karein.", "warning");
+    const btn = document.getElementById("ssSaveDriveBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "☁️ Uploading to Drive..."; }
+
+    try {
+      const comp = await _compressImageFileOrDataUrl(PRO_STATE.pendingSsDataUrl, 1280, 0.76);
+      const p = (window.SKY && window.SKY.player) || {};
+      const c = p.course || (window.SKY && window.SKY.courseNav && window.SKY.courseNav.course) || {};
+      const l = p.lec || {};
+      const nav = (window.SKY && window.SKY.courseNav) || {};
+      const subObj = (nav.subjects || []).find(s => String(s.subject_id) === String(nav.subjectId)) || {};
+      const topObj = (nav.topics || []).find(t => String(t.topic_id) === String(nav.topicId)) || {};
+
+      const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/screenshot`, "POST", {
+        user_id: _uid(),
+        user_name: (window.SKY.user && window.SKY.user.name) || "Student",
+        device_id: _did(),
+        image_b64: comp,
+        note: (document.getElementById("ssNoteInp")?.value || "").trim(),
+        video_ts_sec: PRO_STATE.pendingSsSec,
+        course_id: String(c.course_id || "manual"),
+        course_name: c.course_name || "Saved Classes",
+        source_subject_id: String(subObj.subject_id || "general"),
+        subject_name: subObj.subject_name || "General Subject",
+        topic_id: String(topObj.topic_id || ""),
+        topic_name: topObj.topic_name || "",
+        lecture_id: String(l.lecture_id || Date.now()),
+        lecture_title: l.title || "Saved Class"
+      });
+
+      if (res.ok) {
+        if (typeof window.closeModalById === "function") window.closeModalById("skySsSaveModal");
+        _toast("✅ Screenshot 3D Revision PDF mein auto-save ho gaya!", "success");
+      } else {
+        _toast((res.data && res.data.message) || "Upload failed — Admin Drive check karein.", "error");
+      }
+    } catch (e) {
+      _toast("Upload error: " + (e.message || "Network"), "error");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "☁️ Save to Revision PDF"; }
+    }
+  };
+
+  // =========================================================================
+  // 4. 3D SMART REVISION VAULT HUB (SERIES -> SUBJECT -> CLASS -> PDF / TEST)
+  // =========================================================================
+  window.renderSkyRevisionVaultHub = async function(box) {
+    ensureProVaultDom();
+    if (!_uid()) {
+      box.innerHTML = `<div class="sky-card p-6 text-center text-xs font-bold">🔐 Apna Personal 3D Revision Vault open karne ke liye login karein.</div>`;
+      return;
+    }
+    window.skySetLiveAction("revision_vault", "3D Revision Vault", "");
+    box.innerHTML = `<div class="sky-loader-card"><div class="sky-loader-ring"></div><div class="font-black text-sm text-blue-700">3D Revision Vault load ho raha hai...</div></div>`;
+    await _reloadVaultTree();
+    PRO_STATE.nav = { level: "series", series: null, subject: null, cls: null, subTab: "pdf" };
+    _drawVaultView();
+  };
+
+  async function _reloadVaultTree() {
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/tree?user_id=${encodeURIComponent(_uid())}`);
+    if (res.ok) {
+      PRO_STATE.tree = res.data.series || [];
+      PRO_STATE.storage = res.data.storage || PRO_STATE.storage;
+    }
+  }
+
+  function _drawVaultView() {
+    const box = document.getElementById("utilityBody");
+    if (!box) return;
+    const nav = PRO_STATE.nav;
+    const st = PRO_STATE.storage;
+    const pct = st.max_mb > 0 ? Math.min(100, Math.round((st.used_mb / st.max_mb) * 100)) : 0;
+
+    const topStorageBar = `
+      <div class="sky-card p-3.5 space-y-2 border-l-4 border-sky-500">
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <div class="font-black">📸 3D Smart Revision Vault</div>
+          <span class="px-2 py-0.5 rounded-full ${st.drive_ready ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"} text-[10px] font-black">${st.drive_ready ? "☁️ Drive Ready" : "⚠️ Drive Setup Pending"}</span>
+        </div>
+        <div class="flex items-center gap-2 text-[10.5px] font-bold text-slate-500">
+          <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-gradient-to-r from-sky-500 to-blue-600" style="width:${Math.max(2, pct)}%"></div></div>
+          <span>${st.used_mb} / ${st.max_mb} MB</span>
+        </div>
+      </div>`;
+
+    if (nav.level === "series") {
+      box.innerHTML = topStorageBar + `
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-black text-sm">📁 My Revision Series (${PRO_STATE.tree.length})</div>
+          <button onclick="skyCreateVaultFolder('series')" class="rwa-btn-blue py-2 px-3.5 text-xs" style="width:auto;">➕ New Manual Series</button>
+        </div>
+        <div class="grid grid-cols-1 gap-3">
+          ${PRO_STATE.tree.length ? PRO_STATE.tree.map(ser => {
+            const subCnt = (ser.subjects || []).length;
+            const clsCnt = (ser.subjects || []).reduce((a, s) => a + (s.classes || []).length, 0);
+            return `
+              <div class="sky-card p-4 flex items-center justify-between gap-3 cursor-pointer" onclick="skyOpenVaultSeries('${_esc(ser.series_id)}')">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white text-2xl flex items-center justify-center shrink-0 shadow">${ser.is_auto ? "⚡" : "📁"}</div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-black text-sm truncate">${_esc(ser.title)}</span>
+                      <span class="px-2 py-0.5 rounded-full ${ser.is_auto ? "bg-sky-100 text-sky-800" : "bg-purple-100 text-purple-800"} text-[9.5px] font-black">${ser.is_auto ? "AUTO" : "MANUAL"}</span>
+                    </div>
+                    <div class="text-[11px] font-bold text-slate-500 mt-0.5">📘 ${subCnt} Subjects • 🎬 ${clsCnt} Classes</div>
+                  </div>
+                </div>
+                <button onclick="event.stopPropagation(); skyDeleteVaultFolder('series','${_esc(ser.series_id)}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 font-black text-xs border-0 cursor-pointer shrink-0">🗑</button>
+              </div>`;
+          }).join("") : `<div class="sky-card p-8 text-center text-xs font-bold text-slate-500 space-y-2"><div class="text-4xl">📸</div><div>Abhi koi Revision Series nahi hai.<br>Chalti class mein 📸 Screenshot dabao (auto ban jayegi) ya upar <b>➕ New Manual Series</b> banao!</div></div>`}
+        </div>`;
+      return;
+    }
+
+    if (nav.level === "subject") {
+      const ser = PRO_STATE.tree.find(x => x.series_id === nav.series.series_id) || nav.series;
+      nav.series = ser;
+      const subs = ser.subjects || [];
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <button onclick="skyVaultGoUp()" class="btn-3d-action px-3 py-2 bg-slate-900 text-white font-black text-xs">← Series</button>
+          <button onclick="skyCreateVaultFolder('subject')" class="rwa-btn-blue py-2 px-3.5 text-xs" style="width:auto;">➕ Add Subject</button>
+        </div>
+        <div class="font-black text-base px-1">📁 ${_esc(ser.title)}</div>
+        <div class="grid grid-cols-1 gap-2.5">
+          ${subs.length ? subs.map(sub => `
+            <div class="sky-card p-3.5 flex items-center justify-between gap-3 cursor-pointer" onclick="skyOpenVaultSubject('${_esc(sub.subject_id)}')">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white text-xl flex items-center justify-center shrink-0">📘</div>
+                <div class="min-w-0">
+                  <div class="font-black text-sm truncate">${_esc(sub.title)}</div>
+                  <div class="text-[11px] font-bold text-blue-600">📂 ${(sub.classes || []).length} Class Folders</div>
+                </div>
+              </div>
+              <button onclick="event.stopPropagation(); skyDeleteVaultFolder('subject','${_esc(sub.subject_id)}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 font-black text-xs border-0 cursor-pointer shrink-0">🗑</button>
+            </div>`).join("") : `<div class="sky-card p-7 text-center text-xs font-bold text-slate-400">➕ Add Subject karke folder banayein.</div>`}
+        </div>`;
+      return;
+    }
+
+    if (nav.level === "class_list") {
+      const ser = PRO_STATE.tree.find(x => x.series_id === nav.series.series_id) || nav.series;
+      const sub = (ser.subjects || []).find(x => x.subject_id === nav.subject.subject_id) || nav.subject;
+      nav.series = ser; nav.subject = sub;
+      const classes = sub.classes || [];
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <button onclick="skyVaultGoUp()" class="btn-3d-action px-3 py-2 bg-slate-900 text-white font-black text-xs">← Subjects</button>
+          <button onclick="skyCreateVaultFolder('class')" class="rwa-btn-blue py-2 px-3.5 text-xs" style="width:auto;">➕ Add Class Folder</button>
+        </div>
+        <div class="font-black text-sm px-1">📘 ${_esc(sub.title)}</div>
+        <div class="grid grid-cols-1 gap-2.5">
+          ${classes.length ? classes.map(cls => {
+            const ps = cls.page_stats || { total: 0, complete: 0 };
+            return `
+              <div class="sky-card p-3.5 space-y-2.5 cursor-pointer" onclick="skyOpenVaultClass('${_esc(cls.class_id)}')">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-black text-sm truncate">🎬 ${_esc(cls.title)}</div>
+                    ${cls.topic_name ? `<div class="text-[10.5px] font-bold text-slate-500">📂 ${_esc(cls.topic_name)}</div>` : ""}
+                  </div>
+                  <button onclick="event.stopPropagation(); skyDeleteVaultFolder('class','${_esc(cls.class_id)}')" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 font-black text-[11px] border-0 cursor-pointer shrink-0">🗑</button>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap text-[10.5px] font-black">
+                  <span class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">📄 ${ps.total || 0} SS Pages (${ps.complete || 0} Done)</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">📝 ${cls.tests_count || 0} JSON Tests</span>
+                </div>
+              </div>`;
+          }).join("") : `<div class="sky-card p-7 text-center text-xs font-bold text-slate-400">➕ Add Class Folder banayein.</div>`}
+        </div>`;
+      return;
+    }
+
+    if (nav.level === "class_studio") {
+      _drawClassStudio(box);
+    }
+  }
+
+  window.skyVaultGoUp = function() {
+    const n = PRO_STATE.nav;
+    if (n.level === "class_studio") n.level = "class_list";
+    else if (n.level === "class_list") n.level = "subject";
+    else n.level = "series";
+    _drawVaultView();
+  };
+
+  window.skyOpenVaultSeries = function(sid) {
+    const ser = PRO_STATE.tree.find(x => x.series_id === sid);
+    if (!ser) return;
+    PRO_STATE.nav = { ...PRO_STATE.nav, level: "subject", series: ser, subject: null, cls: null };
+    _drawVaultView();
+  };
+
+  window.skyOpenVaultSubject = function(subId) {
+    const sub = (PRO_STATE.nav.series.subjects || []).find(x => x.subject_id === subId);
+    if (!sub) return;
+    PRO_STATE.nav = { ...PRO_STATE.nav, level: "class_list", subject: sub, cls: null };
+    _drawVaultView();
+  };
+
+  window.skyOpenVaultClass = async function(clsId) {
+    const cls = (PRO_STATE.nav.subject.classes || []).find(x => x.class_id === clsId);
+    if (!cls) return;
+    PRO_STATE.nav = { ...PRO_STATE.nav, level: "class_studio", cls, subTab: "pdf" };
+    PRO_STATE.pageFilter = "all";
+    const box = document.getElementById("utilityBody");
+    box.innerHTML = `<div class="sky-loader-card"><div class="sky-loader-ring"></div><div class="font-black text-xs text-blue-700">Loading PDF Pages & Tests...</div></div>`;
+    await _reloadClassStudioData(clsId);
+    _drawVaultView();
+  };
+
+  async function _reloadClassStudioData(clsId) {
+    const [pRes, tRes] = await Promise.all([
+      window.skyApi(`/api/v1/sky/${_slug()}/vault/pages?user_id=${encodeURIComponent(_uid())}&class_id=${encodeURIComponent(clsId)}`),
+      window.skyApi(`/api/v1/sky/${_slug()}/vault/tests?user_id=${encodeURIComponent(_uid())}&class_id=${encodeURIComponent(clsId)}`)
+    ]);
+    PRO_STATE.pages = (pRes.ok && pRes.data.pages) || [];
+    PRO_STATE.tests = (tRes.ok && tRes.data.tests) || [];
+  }
+
+  window.skyCreateVaultFolder = async function(level) {
+    const lbl = level === "series" ? "Series" : (level === "subject" ? "Subject" : "Class Folder");
+    const title = prompt(`Naya ${lbl} ka naam likhein:`);
+    if (!title || !title.trim()) return;
+    const payload = { user_id: _uid(), level, title: title.trim() };
+    if (level !== "series") payload.series_id = PRO_STATE.nav.series.series_id;
+    if (level === "class") payload.subject_id = PRO_STATE.nav.subject.subject_id;
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/tree`, "POST", payload);
+    if (res.ok) {
+      await _reloadVaultTree();
+      _drawVaultView();
+      _toast(`✅ ${lbl} created!`, "success");
+    } else _toast((res.data && res.data.message) || "Create failed", "error");
+  };
+
+  window.skyDeleteVaultFolder = async function(level, id) {
+    if (!confirm("Kya aap is folder aur iske sabhi Drive screenshots delete karna chahte hain?")) return;
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/tree?user_id=${encodeURIComponent(_uid())}&level=${encodeURIComponent(level)}&id=${encodeURIComponent(id)}`, "DELETE");
+    if (res.ok) {
+      await _reloadVaultTree();
+      _drawVaultView();
+      _toast("🗑 Folder & Drive files deleted!", "info");
+    }
+  };
+
+  function _sortedFilteredPages() {
+    const f = PRO_STATE.pageFilter || "all";
+    return [...PRO_STATE.pages]
+      .filter(p => f === "all" || (p.status || "not_complete") === f)
+      .sort((a, b) => {
+        const ra = (STATUS_META[a.status] || STATUS_META.not_complete).rank;
+        const rb = (STATUS_META[b.status] || STATUS_META.not_complete).rank;
+        if (ra !== rb) return ra - rb; // Complete auto-sinks to bottom!
+        return (a.order_idx || 0) - (b.order_idx || 0);
+      });
+  }
+
+  function _drawClassStudio(box) {
+    const cls = PRO_STATE.nav.cls;
+    const tab = PRO_STATE.nav.subTab || "pdf";
+    const hdr = `
+      <div class="flex items-center justify-between gap-2">
+        <button onclick="skyVaultGoUp()" class="btn-3d-action px-3 py-2 bg-slate-900 text-white font-black text-xs">← Classes</button>
+        <div class="font-black text-xs truncate flex-1 text-right">${_esc(cls.title)}</div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="PRO_STATE_TAB('pdf')" class="py-2.5 rounded-2xl font-black text-xs border-0 cursor-pointer ${tab === "pdf" ? "rwa-btn-blue" : "sky-card text-slate-700"}">📄 Screenshot PDF (${PRO_STATE.pages.length})</button>
+        <button onclick="PRO_STATE_TAB('test')" class="py-2.5 rounded-2xl font-black text-xs border-0 cursor-pointer ${tab === "test" ? "rwa-btn-blue" : "sky-card text-slate-700"}">📝 JSON Tests (${PRO_STATE.tests.length})</button>
+      </div>`;
+
+    if (tab === "pdf") {
+      const list = _sortedFilteredPages();
+      const filters = [
+        ["all", `All (${PRO_STATE.pages.length})`],
+        ["not_complete", "⭕ Not Complete"],
+        ["revision", "🔁 Revision"],
+        ["rev2", "🔥 2nd Rev"],
+        ["complete", "✅ Complete"]
+      ];
+      box.innerHTML = hdr + `
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="skyOpenRevPdfFs()" class="rwa-btn-blue py-2.5 text-xs">⛶ Fullscreen + Landscape PDF</button>
+          <label class="btn-3d-action bg-emerald-600 text-white font-black text-xs py-2.5 text-center cursor-pointer block">
+            ➕ Upload Screenshots
+            <input type="file" accept="image/*" multiple onchange="skyBulkUploadClassSs(this)" class="hidden">
+          </label>
+        </div>
+        <div class="flex gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
+          ${filters.map(([k, l]) => `<button onclick="skySetVaultPageFilter('${k}')" class="cat-pill ${PRO_STATE.pageFilter === k ? "active" : ""}">${l}</button>`).join("")}
+        </div>
+        <div class="space-y-3">
+          ${list.length ? list.map((pg, idx) => _buildRevPageCardHtml(pg, idx, false)).join("") : `<div class="sky-card p-8 text-center text-xs font-bold text-slate-400">Is filter mein koi screenshot page nahi hai.</div>`}
+        </div>`;
+    } else {
+      box.innerHTML = hdr + _buildManualTestStudioHtml();
+    }
+  }
+
+  window.PRO_STATE_TAB = function(t) { PRO_STATE.nav.subTab = t; _drawVaultView(); };
+  window.skySetVaultPageFilter = function(f) {
+    PRO_STATE.pageFilter = f;
+    _drawVaultView();
+    if (PRO_STATE.pdfReader.open) _renderRevPdfFsContent();
+  };
+
+  function _buildRevPageCardHtml(pg, idx, dark) {
+    const st = pg.status || "not_complete";
+    const meta = STATUS_META[st] || STATUS_META.not_complete;
+    const cardCls = dark ? "rounded-2xl bg-[#131f38] border border-slate-700 p-3 space-y-2.5" : "sky-card p-3 space-y-2.5";
+    const imgStyle = dark ? `width:${Math.round(PRO_STATE.pdfReader.zoom * 100)}%;max-width:none;` : "width:100%;";
+    return `
+      <div class="${cardCls} ${st === "complete" ? "opacity-75" : ""}">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="px-2 py-0.5 rounded-lg bg-blue-600 text-white text-[10px] font-black">Page #${idx + 1}</span>
+            <span class="px-2 py-0.5 rounded-full border text-[10px] font-black ${meta.cls}">${meta.lbl}</span>
+            ${pg.video_ts_sec > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-black">▶ ${_fmtSec(pg.video_ts_sec)}</span>` : ""}
+          </div>
+          <button onclick="event.stopPropagation(); skyDeleteRevPage('${_esc(pg.page_id)}')" class="px-2 py-1 rounded-lg bg-rose-600/20 text-rose-500 text-[10px] font-black border-0 cursor-pointer">🗑</button>
+        </div>
+        <div class="overflow-x-auto rounded-xl bg-black/80 text-center">
+          <img src="${_esc(pg.image_url)}" loading="lazy" style="${imgStyle}" class="rounded-xl mx-auto block">
+        </div>
+        ${pg.note ? `<div class="text-xs font-bold ${dark ? "text-amber-300" : "text-slate-700"}">📝 ${_esc(pg.note)}</div>` : ""}
+        <div class="grid grid-cols-4 gap-1.5">
+          <button onclick="event.stopPropagation(); skyUpdateRevPageStatus('${_esc(pg.page_id)}','not_complete')" class="py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${st==='not_complete'?'bg-slate-800 text-white border-slate-600':'bg-slate-100 text-slate-700 border-slate-300'}">⭕ Not</button>
+          <button onclick="event.stopPropagation(); skyUpdateRevPageStatus('${_esc(pg.page_id)}','revision')" class="py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${st==='revision'?'bg-amber-500 text-slate-950 border-amber-600':'bg-amber-50 text-amber-900 border-amber-200'}">🔁 Rev 1</button>
+          <button onclick="event.stopPropagation(); skyUpdateRevPageStatus('${_esc(pg.page_id)}','rev2')" class="py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${st==='rev2'?'bg-purple-600 text-white border-purple-700':'bg-purple-50 text-purple-900 border-purple-200'}">🔥 Rev 2</button>
+          <button onclick="event.stopPropagation(); skyUpdateRevPageStatus('${_esc(pg.page_id)}','complete')" class="py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${st==='complete'?'bg-emerald-600 text-white border-emerald-700':'bg-emerald-50 text-emerald-900 border-emerald-200'}">✅ Done</button>
+        </div>
+      </div>`;
+  }
+
+  window.skyUpdateRevPageStatus = async function(pageId, nextStatus) {
+    const pg = PRO_STATE.pages.find(x => x.page_id === pageId);
+    if (!pg) return;
+    const prevStatus = pg.status || "not_complete";
+    pg.status = nextStatus;
+    PRO_STATE.lastUndo = { pageId, prevStatus };
+
+    _drawVaultView();
+    if (PRO_STATE.pdfReader.open) _renderRevPdfFsContent();
+
+    // Show 3.5s Undo Toast when auto-sinking
+    const ut = document.getElementById("revPdfUndoToast");
+    const uTxt = document.getElementById("revPdfUndoTxt");
+    if (ut && PRO_STATE.pdfReader.open) {
+      if (uTxt) uTxt.textContent = `${(STATUS_META[nextStatus] || {}).lbl || nextStatus} — Auto-Sorted`;
+      ut.classList.remove("hidden");
+      clearTimeout(PRO_STATE.undoTimer);
+      PRO_STATE.undoTimer = setTimeout(() => ut.classList.add("hidden"), 3500);
+    } else {
+      _toast(`${(STATUS_META[nextStatus] || {}).lbl} (Auto-Sorted)`, "success");
+    }
+
+    await window.skyApi(`/api/v1/sky/${_slug()}/vault/pages`, "PATCH", { user_id: _uid(), page_id: pageId, status: nextStatus });
+  };
+
+  window.skyUndoRevPageStatus = function() {
+    if (!PRO_STATE.lastUndo) return;
+    const { pageId, prevStatus } = PRO_STATE.lastUndo;
+    PRO_STATE.lastUndo = null;
+    document.getElementById("revPdfUndoToast")?.classList.add("hidden");
+    window.skyUpdateRevPageStatus(pageId, prevStatus);
+  };
+
+  window.skyDeleteRevPage = async function(pageId) {
+    if (!confirm("Is screenshot ko PDF aur Google Drive dono se delete karein?")) return;
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/pages?user_id=${encodeURIComponent(_uid())}&page_id=${encodeURIComponent(pageId)}`, "DELETE");
+    if (res.ok) {
+      PRO_STATE.pages = PRO_STATE.pages.filter(p => p.page_id !== pageId);
+      _drawVaultView();
+      if (PRO_STATE.pdfReader.open) _renderRevPdfFsContent();
+      _toast("🗑 Deleted from PDF & Drive!", "info");
+    }
+  };
+
+  window.skyBulkUploadClassSs = async function(inp) {
+    const files = Array.from((inp && inp.files) || []);
+    if (!files.length) return;
+    const cls = PRO_STATE.nav.cls;
+    _toast(`☁️ Uploading ${files.length} screenshot(s) to Drive...`, "info");
+    let ok = 0;
+    for (const f of files) {
+      try {
+        const comp = await _fileToCompressedDataUrl(f, 1280, 0.76);
+        const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/screenshot`, "POST", {
+          user_id: _uid(),
+          user_name: (window.SKY.user && window.SKY.user.name) || "Student",
+          device_id: _did(),
+          class_id: cls.class_id,
+          image_b64: comp
+        });
+        if (res.ok && res.data.page) { PRO_STATE.pages.push(res.data.page); ok++; }
+      } catch {}
+    }
+    inp.value = "";
+    _drawVaultView();
+    _toast(`✅ ${ok}/${files.length} screenshot(s) PDF mein add ho gaye!`, ok > 0 ? "success" : "error");
+  };
+
+  // ---- FULLSCREEN + LANDSCAPE PDF READER ----
+  window.skyOpenRevPdfFs = function() {
+    ensureProVaultDom();
+    PRO_STATE.pdfReader = { open: true, landscape: false, zoom: 1.0, night: false, barsHidden: false };
+    const ov = document.getElementById("revPdfFsOverlay");
+    ov.classList.remove("hidden", "rev-css-rot", "rev-bars-hidden", "rev-pdf-invert");
+    ov.classList.add("flex");
+    _renderRevPdfFsContent();
+  };
+
+  function _renderRevPdfFsContent() {
+    const cls = PRO_STATE.nav.cls || {};
+    const list = _sortedFilteredPages();
+    document.getElementById("revPdfFsTitle").textContent = cls.title || "Smart Revision PDF";
+    document.getElementById("revPdfFsSub").textContent = `${list.length} / ${PRO_STATE.pages.length} Pages • Auto-Sink ON`;
+
+    const filters = [["all", "All"], ["not_complete", "⭕ Not Complete"], ["revision", "🔁 Rev 1"], ["rev2", "🔥 Rev 2"], ["complete", "✅ Complete"]];
+    document.getElementById("revPdfFsFilters").innerHTML = filters.map(([k, l]) =>
+      `<button onclick="skySetVaultPageFilter('${k}')" class="px-3 py-1 rounded-full text-[11px] font-black border-0 cursor-pointer shrink-0 ${PRO_STATE.pageFilter === k ? "bg-blue-600 text-white" : "bg-slate-800 text-slate-300"}">${l}</button>`
+    ).join("");
+
+    document.getElementById("revPdfFsBody").innerHTML = list.length
+      ? list.map((pg, idx) => _buildRevPageCardHtml(pg, idx, true)).join("")
+      : `<div class="text-center py-16 text-xs text-slate-400 font-bold">Is filter mein koi page nahi hai.</div>`;
+  }
+
+  window.skyAdjRevPdfZoom = function(d) {
+    PRO_STATE.pdfReader.zoom = Math.min(2.0, Math.max(0.7, Number((PRO_STATE.pdfReader.zoom + d).toFixed(2))));
+    _renderRevPdfFsContent();
+  };
+
+  window.skyToggleRevPdfNight = function() {
+    PRO_STATE.pdfReader.night = !PRO_STATE.pdfReader.night;
+    document.getElementById("revPdfFsOverlay")?.classList.toggle("rev-pdf-invert", PRO_STATE.pdfReader.night);
+  };
+
+  window.skyToggleRevPdfLandscape = async function() {
+    const ov = document.getElementById("revPdfFsOverlay");
+    const want = !PRO_STATE.pdfReader.landscape;
+    PRO_STATE.pdfReader.landscape = want;
+    document.getElementById("revPdfFsRotBtn").textContent = want ? "📱" : "🔄";
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.setPdfLandscape === "function") {
+        ov.classList.remove("rev-css-rot");
+        window.AndroidBridge.setPdfLandscape(want);
+        return;
+      }
+    } catch {}
+    if (want) {
+      let locked = false;
+      try {
+        if (!document.fullscreenElement && ov.requestFullscreen) await ov.requestFullscreen();
+        if (screen.orientation && screen.orientation.lock) { await screen.orientation.lock("landscape"); locked = true; }
+      } catch {}
+      if (!locked && window.innerHeight > window.innerWidth) ov.classList.add("rev-css-rot");
+      _toast("🔄 Landscape ON — 1 tap se top bar hide/show karein", "info");
+    } else {
+      ov.classList.remove("rev-css-rot", "rev-bars-hidden");
+      try { screen.orientation?.unlock?.(); } catch {}
+      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch {}
+    }
+  };
+
+  window.skyOnRevPdfBodyTap = function(ev) {
+    if (!PRO_STATE.pdfReader.landscape) return;
+    if (ev.target && ev.target.closest("button")) return;
+    const ov = document.getElementById("revPdfFsOverlay");
+    PRO_STATE.pdfReader.barsHidden = !PRO_STATE.pdfReader.barsHidden;
+    ov?.classList.toggle("rev-bars-hidden", PRO_STATE.pdfReader.barsHidden);
+  };
+
+  window.skyCloseRevPdfFs = function() {
+    if (PRO_STATE.pdfReader.landscape) window.skyToggleRevPdfLandscape();
+    PRO_STATE.pdfReader.open = false;
+    const ov = document.getElementById("revPdfFsOverlay");
+    ov?.classList.add("hidden"); ov?.classList.remove("flex", "rev-css-rot", "rev-bars-hidden");
+  };
+
+  // =========================================================================
+  // 5. MANUAL JSON + DRIVE IMAGE TEST STUDIO
+  // =========================================================================
+  const SAMPLE_MANUAL_JSON = [
+    {
+      question_en: "Find the value of $x$ if $2x + 10 = 30$.",
+      question_hi: "यदि $2x + 10 = 30$ हो, तो $x$ का मान ज्ञात कीजिए।",
+      question_image: "",
+      options_en: ["5", "10", "15", "20"],
+      options_hi: ["5", "10", "15", "20"],
+      option_images: ["", "", "", ""],
+      correct_index: 1,
+      solution_en: "2x = 30 - 10 = 20, so x = 10.",
+      solution_hi: "2x = 30 - 10 = 20, अतः x = 10 होगा।",
+      explanation_image: ""
+    }
+  ];
+
+  function _buildManualTestStudioHtml() {
+    const savedHtml = PRO_STATE.tests.length ? PRO_STATE.tests.map((t, i) => `
+      <div class="sky-card p-3.5 flex items-center justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="font-black text-sm truncate">📝 ${_esc(t.title)}</div>
+          <div class="text-[10.5px] font-bold text-slate-500">❓ ${(t.questions || []).length} Qs • ⏱ ${t.duration_mins}m • +${t.marks_pos}/-${t.marks_neg}</div>
+        </div>
+        <div class="flex gap-1.5 shrink-0">
+          <button onclick="skyLaunchManualVaultTest(${i})" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-xs border-0 cursor-pointer">▶ Start</button>
+          <button onclick="skyEditManualVaultTest(${i})" class="px-2.5 py-1.5 rounded-xl bg-blue-100 text-blue-800 font-black text-xs border-0 cursor-pointer">✏️</button>
+          <button onclick="skyDelManualVaultTest('${_esc(t.test_id)}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 font-black text-xs border-0 cursor-pointer">🗑</button>
+        </div>
+      </div>`).join("") : `<div class="sky-card p-5 text-center text-xs font-bold text-slate-400">Is class mein abhi koi manual JSON test saved nahi hai.</div>`;
+
+    const qsPreview = PRO_STATE.editingTestQs.length ? PRO_STATE.editingTestQs.map((q, qi) => `
+      <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-2 text-xs text-slate-900">
+        <div class="flex justify-between items-center gap-2">
+          <span class="font-black text-blue-800">Q.${qi + 1}</span>
+          <label class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white font-black text-[10px] cursor-pointer">
+            🖼️ Q Image
+            <input type="file" accept="image/*" onchange="skyAttachManualQImg(${qi},'question',-1,this)" class="hidden">
+          </label>
+        </div>
+        <div class="font-bold">${_esc(q.question_en || q.question_hi || "")}</div>
+        ${q.question_image ? `<img src="${_esc(q.question_image)}" class="max-h-28 rounded-lg border">` : ""}
+        <div class="grid grid-cols-2 gap-1.5">
+          ${[0, 1, 2, 3].map(oi => `
+            <div class="p-1.5 rounded-lg bg-white border ${Number(q.correct_index) === oi ? "border-emerald-500" : "border-slate-200"} flex items-center justify-between gap-1">
+              <span class="truncate text-[10.5px] font-bold">${["A", "B", "C", "D"][oi]}. ${_esc((q.options_en || [])[oi] || "")}</span>
+              <label class="px-1.5 py-0.5 rounded bg-slate-200 text-[9px] font-black cursor-pointer shrink-0">🖼️<input type="file" accept="image/*" onchange="skyAttachManualQImg(${qi},'opt',${oi},this)" class="hidden"></label>
+            </div>`).join("")}
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[10px] font-bold text-emerald-700">${q.explanation_image ? "✅ Exp Image Attached" : "Explanation Image:"}</span>
+          <label class="px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-black text-[10px] cursor-pointer">🖼️ Exp Image<input type="file" accept="image/*" onchange="skyAttachManualQImg(${qi},'exp',-1,this)" class="hidden"></label>
+        </div>
+      </div>`).join("") : "";
+
+    return `
+      <div class="space-y-2.5">${savedHtml}</div>
+      <div class="sky-card p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-black text-sm">➕ Upload / Build JSON Test</div>
+          <button onclick="skyLoadSampleManualJson()" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-black text-[10px] border-0 cursor-pointer">📋 Sample JSON</button>
+        </div>
+        <input id="mtTitleInp" type="text" placeholder="Test Title (e.g. Percentage Revision Test)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <input id="mtMinsInp" type="number" value="15" placeholder="Mins" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold">
+          <input id="mtPosInp" type="number" step="0.5" value="2" placeholder="+Marks" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold">
+          <input id="mtNegInp" type="number" step="0.25" value="0.5" placeholder="-Neg" class="px-2.5 py-2 rounded-xl border border-slate-300 font-bold">
+        </div>
+        <div class="flex gap-2">
+          <label class="flex-1 py-2 rounded-xl bg-slate-900 text-white font-black text-xs text-center cursor-pointer">
+            📂 Choose .JSON File
+            <input type="file" accept=".json,application/json" onchange="skyPickManualJsonFile(this)" class="hidden">
+          </label>
+          <button onclick="skyValidateManualJsonText()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs border-0 cursor-pointer">✅ Parse & Preview</button>
+        </div>
+        <textarea id="mtJsonArea" rows="5" placeholder='Paste JSON array here...' class="w-full p-2.5 rounded-xl border border-slate-300 text-[11px] font-mono outline-none">${PRO_STATE.editingTestQs.length ? _esc(JSON.stringify(PRO_STATE.editingTestQs, null, 2)) : ""}</textarea>
+        <div id="mtPreviewList" class="space-y-2">${qsPreview}</div>
+        <button onclick="skySaveManualVaultTest()" class="rwa-btn-blue py-3 text-xs">💾 Save Manual Test</button>
+      </div>`;
+  }
+
+  window.skyLoadSampleManualJson = function() {
+    PRO_STATE.editingTestQs = JSON.parse(JSON.stringify(SAMPLE_MANUAL_JSON));
+    PRO_STATE.editingTestId = "";
+    _drawVaultView();
+    _toast("📋 Sample JSON loaded! Ab 🖼️ buttons se image attach kar sakte hain.", "info");
+  };
+
+  window.skyPickManualJsonFile = function(inp) {
+    const f = inp && inp.files && inp.files[0];
+    if (!f) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const ta = document.getElementById("mtJsonArea");
+      if (ta) ta.value = String(fr.result || "");
+      window.skyValidateManualJsonText();
+    };
+    fr.readAsText(f);
+  };
+
+  window.skyValidateManualJsonText = function() {
+    const raw = (document.getElementById("mtJsonArea")?.value || "").trim();
+    if (!raw) return _toast("Pehle JSON paste ya upload karein.", "warning");
+    try {
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questions) ? parsed.questions : null);
+      if (!arr || !arr.length) throw new Error("JSON mein questions array hona chahiye");
+      PRO_STATE.editingTestQs = arr;
+      _drawVaultView();
+      _toast(`✅ ${arr.length} Valid Questions Ready!`, "success");
+    } catch (e) {
+      _toast(`❌ JSON Error: ${e.message}`, "error");
+    }
+  };
+
+  window.skyAttachManualQImg = async function(qIdx, target, optIdx, inp) {
+    const f = inp && inp.files && inp.files[0];
+    if (!f || !PRO_STATE.editingTestQs[qIdx]) return;
+    _toast("☁️ Image Drive par upload ho rahi hai...", "info");
+    try {
+      const comp = await _fileToCompressedDataUrl(f, 1100, 0.78);
+      const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/upload-image`, "POST", { user_id: _uid(), image_b64: comp });
+      if (!res.ok || !res.data.url) return _toast((res.data && res.data.message) || "Image upload failed", "error");
+      const q = PRO_STATE.editingTestQs[qIdx];
+      if (target === "question") q.question_image = res.data.url;
+      else if (target === "exp") q.explanation_image = res.data.url;
+      else if (target === "opt") {
+        if (!Array.isArray(q.option_images)) q.option_images = ["", "", "", ""];
+        q.option_images[optIdx] = res.data.url;
+      }
+      _drawVaultView();
+      _toast("✅ Image Drive par save hokar JSON mein attach ho gayi!", "success");
+    } catch { _toast("Image upload error.", "error"); }
+  };
+
+  window.skySaveManualVaultTest = async function() {
+    if (!PRO_STATE.editingTestQs.length) window.skyValidateManualJsonText();
+    if (!PRO_STATE.editingTestQs.length) return;
+    const cls = PRO_STATE.nav.cls;
+    const title = (document.getElementById("mtTitleInp")?.value || "").trim() || `${cls.title} Test`;
+    const duration_mins = Number(document.getElementById("mtMinsInp")?.value || 15);
+    const marks_pos = Number(document.getElementById("mtPosInp")?.value || 2);
+    const marks_neg = Number(document.getElementById("mtNegInp")?.value || 0.5);
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/tests`, "POST", {
+      user_id: _uid(), class_id: cls.class_id, test_id: PRO_STATE.editingTestId || "",
+      title, duration_mins, marks_pos, marks_neg, questions: PRO_STATE.editingTestQs
+    });
+    if (res.ok) {
+      PRO_STATE.editingTestQs = [];
+      PRO_STATE.editingTestId = "";
+      await _reloadClassStudioData(cls.class_id);
+      _drawVaultView();
+      _toast("✅ Manual JSON Test saved!", "success");
+    } else _toast((res.data && res.data.message) || "Save failed", "error");
+  };
+
+  window.skyEditManualVaultTest = function(idx) {
+    const t = PRO_STATE.tests[idx];
+    if (!t) return;
+    PRO_STATE.editingTestId = t.test_id;
+    PRO_STATE.editingTestQs = JSON.parse(JSON.stringify(t.questions || []));
+    _drawVaultView();
+    const ti = document.getElementById("mtTitleInp");
+    if (ti) ti.value = t.title || "";
+  };
+
+  window.skyDelManualVaultTest = async function(tid) {
+    if (!confirm("Is manual test ko delete karein?")) return;
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/vault/tests?user_id=${encodeURIComponent(_uid())}&test_id=${encodeURIComponent(tid)}`, "DELETE");
+    if (res.ok) {
+      PRO_STATE.tests = PRO_STATE.tests.filter(x => x.test_id !== tid);
+      _drawVaultView();
+      _toast("🗑 Test deleted.", "info");
+    }
+  };
+
+  window.skyLaunchManualVaultTest = function(idx) {
+    const t = PRO_STATE.tests[idx];
+    if (!t || typeof window.launchCustomQuestionsTcs !== "function") return;
+    const qs = (t.questions || []).map(q => ({
+      ...q,
+      positive_marks: q.positive_marks ?? t.marks_pos ?? 2,
+      negative_marks: q.negative_marks ?? t.marks_neg ?? 0.5
+    }));
+    window.launchCustomQuestionsTcs(t.title, qs, t.duration_mins || 15);
+  };
+
+  // =========================================================================
+  // 6. IN-APP 24H LINK SHORTENER GATE (AROLINKS + STRICT DEVICE LOCK)
+  // =========================================================================
+  window.skySyncShortenerStatus = async function() {
+    if (typeof window.skyApi !== "function") return;
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/shortener/status?user_id=${encodeURIComponent(_uid())}&device_id=${encodeURIComponent(_did())}`);
+    if (res.ok) {
+      PRO_STATE.shortenerCfg = res.data.config || PRO_STATE.shortenerCfg;
+      PRO_STATE.shortenerPasses = res.data.passes || [];
+    }
+  };
+
+  window.skyHasShortenerPass = function(itemType, itemId) {
+    const now = Math.floor(Date.now() / 1000);
+    const scope = `${itemType}:${itemId}`;
+    const hit = (PRO_STATE.shortenerPasses || []).find(p =>
+      Number(p.expires_ts || 0) > now && (p.pass_scope === "global" || p.pass_scope === scope)
+    );
+    if (!hit) return null;
+    const rem = Math.max(0, Number(hit.expires_ts) - now);
+    const hrs = Math.floor(rem / 3600), mins = Math.floor((rem % 3600) / 60);
+    return { active: true, remaining_sec: rem, label: `${hrs}h ${mins}m left`, expires_at: hit.expires_at };
+  };
+
+  window.openSkyShortenerModal = async function(item) {
+    ensureProVaultDom();
+    if (!_uid()) {
+      if (typeof window.openLoginFlow === "function") window.openLoginFlow();
+      return _toast("24h Key generate karne ke liye pehle login karein.", "warning");
+    }
+    PRO_STATE.activeShortenerItem = item;
+    PRO_STATE._lastShortUrl = "";
+    document.getElementById("shModalItemTitle").textContent = item.item_title || "24h Free Access";
+    document.getElementById("shValHrsTxt").textContent = String(PRO_STATE.shortenerCfg.validity_hours || 24);
+    document.getElementById("shDeviceBadge").textContent = `🔒 Locked Device ID: ${_did().slice(0, 18)}...`;
+    document.getElementById("shManualCodeInp").value = "";
+    const gBtn = document.getElementById("shGuideBtn");
+    if (gBtn) {
+      const gu = PRO_STATE.shortenerCfg.guide_video_url || "";
+      gBtn.href = gu || "#";
+      gBtn.classList.toggle("hidden", !gu);
+    }
+    document.getElementById("shStepIntro").classList.remove("hidden");
+    document.getElementById("shStepWeb").classList.add("hidden");
+    document.getElementById("shInAppFrame").src = "";
+    document.getElementById("skyShortenerModal").classList.add("show");
+  };
+
+  window.closeSkyShortenerModal = function() {
+    document.getElementById("shInAppFrame").src = "";
+    document.getElementById("skyShortenerModal")?.classList.remove("show");
+  };
+
+  window.skyGenerateShortenerLink = async function() {
+    const it = PRO_STATE.activeShortenerItem;
+    if (!it) return;
+    const btn = document.getElementById("shGenBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Generating Secure 24h Link..."; }
+    try {
+      const retUrl = `${window.location.origin}${window.location.pathname}?u=${encodeURIComponent(_slug())}`;
+      const res = await window.skyApi(`/api/v1/sky/${_slug()}/shortener/generate`, "POST", {
+        user_id: _uid(),
+        device_id: _did(),
+        item_type: it.item_type || "course",
+        item_id: String(it.item_id || "global"),
+        item_title: it.item_title || "24h Pass",
+        api_origin: (window.SKY && window.SKY.apiBase) || "",
+        return_url: retUrl
+      });
+      if (!res.ok || !res.data.short_url) {
+        return _toast((res.data && res.data.message) || "Shortener link generate nahi hua.", "error");
+      }
+      PRO_STATE._lastShortUrl = res.data.short_url;
+
+      // Priority 1: Native Android In-App Shortener WebView (Blocks external browser bypass!)
+      if (window.AndroidBridge && typeof window.AndroidBridge.openInAppShortener === "function") {
+        window.AndroidBridge.openInAppShortener(res.data.short_url);
+        _toast("🔑 Complete steps inside app — auto-unlock ho jayega!", "info");
+        return;
+      }
+
+      // Priority 2: In-App Web Modal Frame
+      document.getElementById("shStepIntro").classList.add("hidden");
+      document.getElementById("shStepWeb").classList.remove("hidden");
+      document.getElementById("shInAppFrame").src = res.data.short_url;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "🔑 Generate 24h Key (In-App)"; }
+    }
+  };
+
+  window.skyOpenShortenerFallbackTab = function() {
+    if (PRO_STATE._lastShortUrl) window.open(PRO_STATE._lastShortUrl, "_blank");
+  };
+
+  window.skyCheckShortenerUnlockedNow = async function() {
+    await window.skySyncShortenerStatus();
+    const it = PRO_STATE.activeShortenerItem;
+    if (it && window.skyHasShortenerPass(it.item_type || "course", String(it.item_id || ""))) {
+      window.closeSkyShortenerModal();
+      _toast("✅ 24h Access Key Active! Opening...", "success");
+      if (window.SKY) {
+        window.SKY.memCache.coursesLoaded = false;
+        if (window.SKY.activeView === "courses" && typeof window.loadCoursesList === "function") window.loadCoursesList(true);
+        else if (window.SKY.activeView === "tests" && typeof window.loadTestsList === "function") window.loadTestsList(window.SKY.testsCache.filterMode || "all", true);
+      }
+    } else {
+      _toast("⏳ Verification abhi complete nahi hua — steps poore karke check karein.", "warning");
+    }
+  };
+
+  window.skyVerifyManualShortenerCode = async function() {
+    const code = (document.getElementById("shManualCodeInp")?.value || "").trim().toUpperCase();
+    if (code.length < 4) return _toast("Sahi 6-Digit Key dalein.", "warning");
+    const res = await window.skyApi(`/api/v1/sky/${_slug()}/shortener/verify-code`, "POST", {
+      user_id: _uid(), device_id: _did(), code
+    });
+    if (res.ok) {
+      await window.skySyncShortenerStatus();
+      window.closeSkyShortenerModal();
+      _toast(res.data.message || "✅ 24h Pass Unlocked!", "success");
+      if (window.SKY && window.SKY.activeView === "courses" && typeof window.loadCoursesList === "function") window.loadCoursesList(true);
+      else if (window.SKY && window.SKY.activeView === "tests" && typeof window.loadTestsList === "function") window.loadTestsList(window.SKY.testsCache.filterMode || "all", true);
+    } else {
+      _toast((res.data && res.data.message) || "Invalid Key", "error");
+    }
+  };
+
+  // Listen for in-app postMessage completion
+  window.addEventListener("message", (ev) => {
+    if (ev && ev.data && ev.data.type === "RWA_SHORTENER_OK") {
+      window.skyCheckShortenerUnlockedNow();
+    }
+  });
+
+  // Boot Sync
+  ensureProVaultDom();
+  window.skySyncShortenerStatus();
+  window.startSkyLiveRadarPing();
+  if (new URLSearchParams(window.location.search).get("shortener_ok") === "1") {
+    _toast("✅ 24h Shortener Key Activated!", "success");
+    try { history.replaceState({}, "", window.location.pathname + `?u=${encodeURIComponent(_slug())}`); } catch {}
+  }
+})();
